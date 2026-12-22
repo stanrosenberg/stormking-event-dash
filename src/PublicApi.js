@@ -20,7 +20,7 @@ function servePublicApiGet_(e) {
   var params = (e && e.parameter) || {};
   var api = String(params.api || '').trim().toLowerCase();
   try {
-    if (api === 'events') return publicApiJson_(buildPublicEventsList_());
+    if (api === 'events') return publicApiJson_(buildPublicEventsList_(null, null, params));
     if (api === 'event') return publicApiJson_(buildPublicEventDetail_(params));
     return publicApiJson_({ ok: false, error: 'not_found' });
   } catch (err) {
@@ -74,7 +74,7 @@ function publicEventListItem_(event, landing) {
   var ev = event || {};
   var data = landing || {};
   var slug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(ev) : String(ev.eventName || '');
-  return {
+  var item = {
     slug: slug,
     eventKey: ev.eventName || '',
     displayName: ev.externalEventName || data.externalEventName || ev.eventName || '',
@@ -88,8 +88,18 @@ function publicEventListItem_(event, landing) {
     sponsorFree: publicApiSponsorFree_(ev.sponsors || data.sponsors),
     summary: publicApiSummary_(ev, data),
     capacity: Number(ev.targetAttendees) || 0,
-    heroImageUrl: data.venueImageUrl || ''
+    heroImageUrl: (typeof publicHeroImageUrl_ === 'function')
+      ? publicHeroImageUrl_(ev, data)
+      : (data.heroImageUrl || data.venueImageUrl || ''),
+    archived: !!(ev.archived || data.archived),
+    hideVenueUntilConfirmed: !!(ev.hideVenueUntilConfirmed || data.hideVenueUntilConfirmed),
+    rsvpMode: data.rsvpMode || ev.rsvpMode || 'open',
+    theme: data.theme || ((typeof serializeTheme_ === 'function') ? serializeTheme_(data, ev) : null)
   };
+  if (item.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {
+    redactPublicVenue_(item, ev, data);
+  }
+  return item;
 }
 
 function landingIsPublished_(landing) {
@@ -159,12 +169,24 @@ function publicEventsListCachePut_(key, payload, ttl) {
 /** Directory fields only. Preview tokens and private Event Content stay out. */
 function eventContentDirectoryFields_(content) {
   var c = content || {};
+  var theme = (typeof serializeTheme_ === 'function') ? serializeTheme_(c, {}) : null;
   return {
     _lpStatus: c._lpStatus || c.lpStatus || '',
     aboutEvent: c.aboutEvent || '',
     venueAddress: c.venueAddress || '',
     venueImageUrl: c.venueImageUrl || '',
-    eventTopic: c.eventTopic || ''
+    heroImageUrl: c.heroImageUrl || c.venueImageUrl || '',
+    eventTopic: c.eventTopic || '',
+    hideVenueUntilConfirmed: !!(c.hideVenueUntilConfirmed === true || /^(yes|y|true|1|on)$/i.test(String(c.hideVenueUntilConfirmed || ''))),
+    rsvpMode: c.rsvpMode || 'open',
+    archived: !!(c.archived === true || c.Archived === true || /^(yes|y|true|1|on|archived)$/i.test(String(c.Archived || c.archived || ''))),
+    themePreset: c.themePreset || '',
+    accentColor: c.accentColor || '',
+    surfaceColor: c.surfaceColor || '',
+    eyebrowBadge: c.eyebrowBadge || '',
+    ctaLabel: c.ctaLabel || '',
+    vibeNote: c.vibeNote || '',
+    theme: theme
   };
 }
 
@@ -172,7 +194,7 @@ function eventContentDirectoryFields_(content) {
  * Build a name -> directory-fields map from Event Content sheet values.
  * Pass rows that start at the first data row (no header).
  */
-function eventContentDirectoryMapFromValues_(values) {
+function eventContentDirectoryMapFromValues_(values, headers) {
   var map = {};
   var rows = values || [];
   for (var i = 0; i < rows.length; i++) {
@@ -180,6 +202,9 @@ function eventContentDirectoryMapFromValues_(values) {
     if (!name) continue;
     var parsed = null;
     try { parsed = rows[i][1] ? JSON.parse(rows[i][1]) : null; } catch (e) { parsed = null; }
+    if (headers && typeof overlayEventContentColumns_ === 'function') {
+      parsed = overlayEventContentColumns_(parsed || {}, headers, rows[i]);
+    }
     map[name] = eventContentDirectoryFields_(parsed);
   }
   return map;
@@ -202,8 +227,10 @@ function loadEventContentDirectoryMap_() {
     var ss = SpreadsheetApp.openById(CONFIG.CONFIG_SHEET_ID);
     var sheet = ss.getSheetByName('Event Content');
     if (!sheet || sheet.getLastRow() < 2) return map;
-    var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
-    map = eventContentDirectoryMapFromValues_(data);
+    var lastCol = Math.max(sheet.getLastColumn(), 2);
+    var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, lastCol).getValues();
+    map = eventContentDirectoryMapFromValues_(data, headers);
   } catch (e) {
     map = {};
   }
@@ -219,7 +246,8 @@ function publicEventDirectoryData_(event, content) {
   else if (String(c._lpStatus || '').toLowerCase() === 'draft') status = 'draft';
   return {
     lpStatus: status,
-    venueImageUrl: lp.venueImageUrl || ev.venueImageUrl || c.venueImageUrl || '',
+    venueImageUrl: c.heroImageUrl || lp.venueImageUrl || ev.venueImageUrl || c.venueImageUrl || '',
+    heroImageUrl: c.heroImageUrl || lp.venueImageUrl || ev.venueImageUrl || c.venueImageUrl || '',
     aboutEvent: c.aboutEvent || '',
     venueAddress: c.venueAddress || ev.venueAddress || lp.venueAddress || '',
     eventTopic: ev.eventTopic || c.eventTopic || '',
@@ -228,7 +256,11 @@ function publicEventDirectoryData_(event, content) {
     timeDisplay: ev.timeDisplay || '',
     city: ev.city || '',
     venue: ev.venue || '',
-    sponsors: ev.sponsors || ''
+    sponsors: ev.sponsors || '',
+    hideVenueUntilConfirmed: !!c.hideVenueUntilConfirmed,
+    rsvpMode: c.rsvpMode || 'open',
+    archived: !!(ev.archived || c.archived),
+    theme: c.theme || null
   };
 }
 
@@ -256,14 +288,26 @@ function sanitizePublicLanding_(landing) {
   out.ogDescription = data.ogDescription || '';
   out.ogImage = data.ogImage || '';
   out.ogUrl = data.ogUrl || '';
+  if (!out.theme && typeof serializeTheme_ === 'function') out.theme = serializeTheme_(data, data);
+  if (typeof eventIsArchived_ === 'function') out.archived = eventIsArchived_(data, data);
+  if (out.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {
+    redactPublicVenue_(out, data, data);
+  }
   return out;
 }
 
-function buildPublicEventsList_(events, contentMap) {
+function publicApiWantsArchived_(params) {
+  var p = params || {};
+  var raw = String(p.includeArchived || p.include_archived || p.archived || '').trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'all';
+}
+
+function buildPublicEventsList_(events, contentMap, params) {
+  var includeArchived = publicApiWantsArchived_(params);
   var production = !events && !contentMap;
   var gen = '';
   try { if (typeof perfGen_ === 'function') gen = perfGen_(); } catch (genErr) { gen = ''; }
-  var cacheKey = publicEventsListCacheKey_(gen);
+  var cacheKey = publicEventsListCacheKey_(gen) + (includeArchived ? '_all' : '');
 
   if (production) {
     if (_publicEventsListMemo && _publicEventsListMemo.key === cacheKey && _publicEventsListMemo.payload) {
@@ -290,6 +334,7 @@ function buildPublicEventsList_(events, contentMap) {
     var content = lookupEventContentDirectory_(map, ev.eventName);
     var directory = publicEventDirectoryData_(ev, content);
     if (!landingIsPublished_(directory)) continue;
+    if (!includeArchived && (ev.archived || directory.archived)) continue;
     items.push(publicEventListItem_(ev, directory));
   }
   items.sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
@@ -417,7 +462,8 @@ function handlePublicRsvpPost_(e, body) {
     waitlisted: !!result.waitlisted,
     closed: !!result.closed,
     canonicalSlug: hit.canonicalSlug,
-    resolvedFromAlias: !!hit.resolvedFromAlias
+    resolvedFromAlias: !!hit.resolvedFromAlias,
+    venue: result.venue || ''
   });
 }
 
@@ -430,6 +476,7 @@ function routePublicPost_(e) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     publicApiSponsorFree_: publicApiSponsorFree_,
+    publicApiWantsArchived_: publicApiWantsArchived_,
     publicEventListItem_: publicEventListItem_,
     landingIsPublished_: landingIsPublished_,
     publicEventsListCacheKey_: publicEventsListCacheKey_,

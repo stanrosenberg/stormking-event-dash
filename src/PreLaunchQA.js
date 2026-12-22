@@ -549,6 +549,26 @@ function evaluateEventQa_(ev, ctx, checkDocs) {
   if (briefingLastUpdated && ecEntry && ecEntry.lastUpdated && briefingLastUpdated.getTime() > ecEntry.lastUpdated.getTime() + 60000) {
     add('WARN', 'stale', 'Briefing Doc was updated after Event Content was last generated — consider regenerating.');
   }
+  // -----------------------------------------------------------------------
+  // CHECK 7: Cover, theme colors, venue privacy, archive flag
+  // -----------------------------------------------------------------------
+  var ux = content || {};
+  if (ux.accentColor && typeof isValidHexColor_ === 'function' && String(ux.accentColor).trim() && !isValidHexColor_(ux.accentColor)) {
+    add('WARN', 'theme', 'Custom accent color "' + ux.accentColor + '" is not a valid hex value.');
+  }
+  if (ux.surfaceColor && typeof isValidHexColor_ === 'function' && String(ux.surfaceColor).trim() && !isValidHexColor_(ux.surfaceColor)) {
+    add('WARN', 'theme', 'Custom surface color "' + ux.surfaceColor + '" is not a valid hex value.');
+  }
+  var hideVenue = (typeof hideVenueUntilConfirmed_ === 'function')
+    ? hideVenueUntilConfirmed_(ev, ux)
+    : /^(yes|y|true|1|on)$/i.test(String(ux.hideVenueUntilConfirmed || ''));
+  if (hideVenue && !String(ev.city || '').trim()) {
+    add('WARN', 'venue_privacy', 'Hide exact venue until confirmed is on, but City is blank. Guests will only see a generic location line.');
+  }
+  if (!(ux.heroImageUrl || ev.venueImageUrl || (ev.lpConfig && ev.lpConfig.venueImageUrl))) {
+    add('WARN', 'cover', 'No cover image yet. Upload one or pick a Storm King brand cover before sharing the page.');
+  }
+
   if (ev.lpDocIdA && typeof CacheService !== 'undefined') {
     try {
       var lpCached = CacheService.getScriptCache().get('lp_doc_' + ev.lpDocIdA);

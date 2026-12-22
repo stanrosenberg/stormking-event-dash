@@ -1224,6 +1224,7 @@ var dashState = {
   events: [],
   filter: 'upcoming',
   showPast: false,
+  showArchived: false,
   groupToggles: {},   // { groupName: bool }
   loaded: false
 };
@@ -1378,6 +1379,8 @@ function cardActionItems(ev, past, skip) {
     a(getEditBaseUrl() + '?view=landingeditor&event=' + slug, iconHTML('icon-pen') + ' Edit landing page');
   } else if (!past) b('copyRsvpLink(' + ev.row + ')', iconHTML('icon-link') + ' Copy RSVP link');
   if (ev.pendingCount && skip !== 'pending') b('openApprovalPanel(' + ev.row + ')', iconHTML('icon-users') + ' Review pending requests');
+  if (dashState.staff) b('openGuestTriage(' + ev.row + ')', iconHTML('icon-users') + ' Guest list triage');
+  b(ev.archived ? 'unarchiveDashEvent(' + ev.row + ')' : 'archiveDashEvent(' + ev.row + ')', ev.archived ? 'Unarchive event' : 'Archive event');
   a(baseUrl + '?view=facebook&event=' + slug, iconHTML('icon-users') + ' Edit guest list (Face Book)');
   if (!past) b('openShareLink(' + ev.row + ')', iconHTML('icon-share') + ' Share guest list (external)');
   if (ev.responseSheetUrl) a(ev.responseSheetUrl, iconHTML('icon-sheet') + ' RSVP responses');
@@ -1676,8 +1679,10 @@ function render() {
     return;
   }
 
-  var upcoming = events.filter(function(e) { return !isPastDate(e.eventDate); });
-  var past = events.filter(function(e) { return isPastDate(e.eventDate); });
+  var showArchived = !!dashState.showArchived;
+  var visible = events.filter(function(e) { return showArchived || !e.archived; });
+  var upcoming = visible.filter(function(e) { return !isPastDate(e.eventDate); });
+  var past = visible.filter(function(e) { return isPastDate(e.eventDate); });
 
   // Filter
   var activeList = upcoming;
@@ -1728,6 +1733,7 @@ function render() {
       (dashState.q ? '<button type="button" class="ds-clear" onclick="clearDashSearch()">Clear</button>' : '') + '</div>' +
     '<div class="dh-actions">' +
       '<button type="button" class="btn-solid" onclick="openAddEventModal()">+ Add event</button>' +
+      '<button type="button" class="btn-line" onclick="toggleShowArchived()">' + (dashState.showArchived ? 'Hide archived' : 'Show archived') + '</button>' +
       '<button type="button" class="btn-line" onclick="openPartnerHub()" title="Everyone each partner met, plus logged intros">Partners</button>' +
       (dashState.staff ? '<button type="button" class="btn-line" onclick="openSponsorSlots()" title="Sponsor spots, holds and conflicts for each event (2027 Event Interest Tracker)">Sponsor slots</button>' : '') +
       '<button type="button" class="icon-btn" id="refresh-cache-btn" onclick="refreshCache()" title="Refresh now (the page also refreshes itself every minute)" aria-label="Refresh">↻</button>' +
@@ -1880,6 +1886,7 @@ function renderAddEventForm(types, groups) {
   var cloneOpts = '';
   for (var c = 0; c < _wizardClones.length; c++) {
     var src = _wizardClones[c];
+    if (src.archived && !dashState.showArchived) continue;
     var srcLabel = (src.eventDate ? src.eventDate + ' · ' : '') + src.eventName + (src.city ? ' · ' + src.city : '');
     cloneOpts += '<option value="clone:' + src.row + '">Clone: ' + escHTML(srcLabel) + '</option>';
   }
@@ -1984,6 +1991,58 @@ function renderAddEventForm(types, groups) {
       '</div>' +
       '' +
     '</div>' +
+    '<div class="field-group">' +
+      '<label class="field-label">Cover image</label>' +
+      '<input class="field-input" id="ae-cover-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif">' +
+      '<div class="field-hint">Optional. JPG, PNG, WEBP, or GIF up to 5 MB. Or pick a brand cover below.</div>' +
+      '<div id="ae-cover-library" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' +
+        '<button type="button" class="btn-line sm" data-ae-cover="classic-dinner">Classic dinner</button>' +
+        '<button type="button" class="btn-line sm" data-ae-cover="flagship-party">Flagship party</button>' +
+        '<button type="button" class="btn-line sm" data-ae-cover="editorial-evening">Editorial evening</button>' +
+        '<button type="button" class="btn-line sm" data-ae-cover="warm-table">Warm table</button>' +
+        '<button type="button" class="btn-line sm" data-ae-cover="city-night">City night</button>' +
+        '<button type="button" class="btn-line sm" data-ae-cover="summit-day">Summit day</button>' +
+      '</div>' +
+      '<input type="hidden" id="ae-brand-cover" value="">' +
+    '</div>' +
+    '<div class="field-group">' +
+      '<span class="field-label">Social link preview</span>' +
+      '<div id="ae-social-preview" style="border:1px solid #d5ddd4;border-radius:12px;overflow:hidden;background:#fff">' +
+        '<div id="ae-social-image" style="height:120px;background:#17453F center/cover no-repeat"></div>' +
+        '<div style="padding:10px 12px"><div id="ae-social-title" style="font-weight:700"></div>' +
+        '<div id="ae-social-meta" class="field-hint"></div><div id="ae-social-desc" class="field-hint"></div></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="field-row">' +
+      '<div class="field-group">' +
+        '<label class="field-label">Theme</label>' +
+        '<select class="field-select" id="ae-theme">' +
+          '<option value="classic">Storm King Classic</option>' +
+          '<option value="flagship-party">Flagship party</option>' +
+          '<option value="editorial-dark">Editorial dark</option>' +
+          '<option value="warm-dinner">Warm dinner</option>' +
+          '<option value="custom">Custom</option>' +
+        '</select>' +
+      '</div>' +
+      '<div class="field-group">' +
+        '<label class="field-label">RSVP mode</label>' +
+        '<select class="field-select" id="ae-rsvp-mode">' +
+          '<option value="open">Open RSVP</option>' +
+          '<option value="request">Request to Attend</option>' +
+          '<option value="auto-waitlist">Auto-Waitlist at Capacity</option>' +
+        '</select>' +
+      '</div>' +
+    '</div>' +
+    '<div class="field-row">' +
+      '<div class="field-group"><label class="field-label">Accent color</label><input class="field-input" id="ae-accent" type="color" value="#225C53"></div>' +
+      '<div class="field-group"><label class="field-label">Surface color</label><input class="field-input" id="ae-surface" type="color" value="#F3F4EE"></div>' +
+    '</div>' +
+    '<div class="field-group"><label class="field-label">Eyebrow badge</label><input class="field-input" id="ae-eyebrow" placeholder="SHOPTALK 2027 • WELCOME PARTY"></div>' +
+    '<div class="field-row">' +
+      '<div class="field-group"><label class="field-label">CTA label</label><input class="field-input" id="ae-cta" placeholder="Claim Your Spot"></div>' +
+      '<div class="field-group"><label class="field-label">Vibe note</label><input class="field-input" id="ae-vibe" placeholder="Game on, ShopTalk"></div>' +
+    '</div>' +
+    '<label style="display:flex;gap:10px;align-items:center;margin:8px 0 12px;font-size:14px;font-weight:600;color:#1a3d32;cursor:pointer"><input type="checkbox" id="ae-hide-venue" style="width:20px;height:20px;accent-color:#225C53"> Hide exact venue until confirmed</label>' +
     '<div class="field-row">' +
       '<div class="field-group">' +
         '<label class="field-label">Target Attendees</label>' +
@@ -2011,6 +2070,46 @@ function renderAddEventForm(types, groups) {
   var extElNow = document.getElementById('ae-external-name');
   if (extElNow) extElNow.addEventListener('input', function() { autoGenerateEventSlug(); });
   autoGenerateEventSlug();
+  bindWizardCoverUi();
+  refreshWizardSocialPreview();
+}
+
+function bindWizardCoverUi() {
+  var lib = document.getElementById('ae-cover-library');
+  if (lib) lib.onclick = function(e) {
+    var btn = e.target.closest && e.target.closest('[data-ae-cover]');
+    if (!btn) return;
+    document.getElementById('ae-brand-cover').value = btn.getAttribute('data-ae-cover');
+    refreshWizardSocialPreview();
+  };
+  ['ae-external-name', 'ae-name', 'ae-date', 'ae-city', 'ae-topic', 'ae-theme', 'ae-accent', 'ae-surface'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('input', refreshWizardSocialPreview);
+    if (el) el.addEventListener('change', refreshWizardSocialPreview);
+  });
+  var file = document.getElementById('ae-cover-file');
+  if (file) file.addEventListener('change', function() {
+    document.getElementById('ae-brand-cover').value = '';
+    refreshWizardSocialPreview();
+  });
+}
+
+function refreshWizardSocialPreview() {
+  var title = ((document.getElementById('ae-external-name') || {}).value || (document.getElementById('ae-name') || {}).value || 'Storm King Event');
+  var date = ((document.getElementById('ae-date') || {}).value || '');
+  var city = ((document.getElementById('ae-city') || {}).value || '');
+  var desc = ((document.getElementById('ae-topic') || {}).value || '');
+  var t = document.getElementById('ae-social-title'); if (t) t.textContent = title;
+  var m = document.getElementById('ae-social-meta'); if (m) m.textContent = [date, city].filter(Boolean).join(' · ');
+  var d = document.getElementById('ae-social-desc'); if (d) d.textContent = desc || 'Private event for senior leaders.';
+  var img = document.getElementById('ae-social-image');
+  var file = document.getElementById('ae-cover-file');
+  if (img && file && file.files && file.files[0]) {
+    img.style.backgroundImage = 'url("' + URL.createObjectURL(file.files[0]) + '")';
+  } else if (img) {
+    var cover = ((document.getElementById('ae-brand-cover') || {}).value || '');
+    img.style.background = cover === 'flagship-party' ? '#160E1C' : '#17453F';
+  }
 }
 
 function onWizardStartChange() {
@@ -2253,8 +2352,28 @@ function submitAddEvent() {
     isMemberOnly: document.getElementById('ae-member-only-val').value === 'true',
     publishToWebsite: !!(document.getElementById('ae-website') || {}).checked,
     targetAttendees: parseInt(document.getElementById('ae-target').value) || '',
-    rsvpGoal: parseInt(document.getElementById('ae-goal').value) || ''
+    rsvpGoal: parseInt(document.getElementById('ae-goal').value) || '',
+    themePreset: ((document.getElementById('ae-theme') || {}).value || 'classic'),
+    rsvpMode: ((document.getElementById('ae-rsvp-mode') || {}).value || 'open'),
+    accentColor: ((document.getElementById('ae-accent') || {}).value || ''),
+    surfaceColor: ((document.getElementById('ae-surface') || {}).value || ''),
+    eyebrowBadge: ((document.getElementById('ae-eyebrow') || {}).value || '').trim(),
+    ctaLabel: ((document.getElementById('ae-cta') || {}).value || '').trim(),
+    vibeNote: ((document.getElementById('ae-vibe') || {}).value || '').trim(),
+    hideVenueUntilConfirmed: !!(document.getElementById('ae-hide-venue') || {}).checked,
+    heroImageUrl: ((document.getElementById('ae-brand-cover') || {}).value) ? ('brandcover:' + document.getElementById('ae-brand-cover').value) : ''
   };
+
+  var coverFile = document.getElementById('ae-cover-file');
+  if (coverFile && coverFile.files && coverFile.files[0]) {
+    var picked = coverFile.files[0];
+    if (picked.size > 5 * 1024 * 1024) {
+      btn.disabled = false;
+      btn.textContent = 'Create Event';
+      showToast('Cover images must be 5 MB or smaller');
+      return;
+    }
+  }
 
   var start = (document.getElementById('ae-start') || {}).value || 'blank';
   eventData.wizardMode = 'blank';
@@ -2272,28 +2391,46 @@ function submitAddEvent() {
     }
   }
 
-  google.script.run
-    .withSuccessHandler(function(result) {
-      if (result.success) {
-        closeAddEventModal();
-        var extra = '';
-        if (result.preflight && result.preflight.mismatches && result.preflight.mismatches.length) {
-          extra = ' Setup check: ' + result.preflight.mismatches[0];
+  var finishCreate = function(payload) {
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (result.success) {
+          closeAddEventModal();
+          var extra = '';
+          if (result.preflight && result.preflight.mismatches && result.preflight.mismatches.length) {
+            extra = ' Setup check: ' + result.preflight.mismatches[0];
+          }
+          showToast('Draft created: ' + name + extra);
+          fetchDashboardData();
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Create Event';
+          showToast('Error: ' + result.error);
         }
-        showToast('Draft created: ' + name + extra);
-        fetchDashboardData();
-      } else {
+      })
+      .withFailureHandler(function(err) {
         btn.disabled = false;
         btn.textContent = 'Create Event';
-        showToast('Error: ' + result.error);
-      }
-    })
-    .withFailureHandler(function(err) {
-      btn.disabled = false;
-      btn.textContent = 'Create Event';
-      showToast('Error: ' + err.message);
-    })
-    .createEventWithWizard(eventData);
+        showToast('Error: ' + err.message);
+      })
+      .createEventWithWizard(payload);
+  };
+
+  if (coverFile && coverFile.files && coverFile.files[0]) {
+    var reader = new FileReader();
+    reader.onload = function() {
+      var raw = String(reader.result || '');
+      eventData.coverUpload = {
+        base64Data: raw.split(',').pop(),
+        fileName: coverFile.files[0].name,
+        mimeType: coverFile.files[0].type
+      };
+      finishCreate(eventData);
+    };
+    reader.readAsDataURL(coverFile.files[0]);
+  } else {
+    finishCreate(eventData);
+  }
 }
 
 
@@ -5390,6 +5527,124 @@ setInterval(function() {
   if (!anyOpen) fetchDashboardData();
 }, 60 * 1000);
 
+function toggleShowArchived() {
+  dashState.showArchived = !dashState.showArchived;
+  render();
+}
+
+function archiveDashEvent(row) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (res && res.success) { showToast('Event archived'); fetchDashboardData(); }
+      else showToast((res && res.error) || 'Could not archive', true);
+    })
+    .withFailureHandler(function(err) { showToast(err.message, true); })
+    .archiveEvent(row);
+}
+
+function unarchiveDashEvent(row) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (res && res.success) { showToast('Event restored'); fetchDashboardData(); }
+      else showToast((res && res.error) || 'Could not unarchive', true);
+    })
+    .withFailureHandler(function(err) { showToast(err.message, true); })
+    .unarchiveEvent(row);
+}
+
+var _guestTriage = { row: 0, data: null, q: '', status: '', side: '' };
+
+function openGuestTriage(row) {
+  _guestTriage = { row: row, data: null, q: '', status: '', side: '' };
+  document.getElementById('gtOverlay').classList.add('open');
+  document.getElementById('gtModal').classList.add('open');
+  document.getElementById('gtBody').innerHTML = '<div style="padding:20px;color:#64748b">Loading guest list…</div>';
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!res || res.success === false) {
+        document.getElementById('gtBody').innerHTML = '<div style="padding:20px;color:#b91c1c">' + escHTML((res && res.error) || 'Could not load guests') + '</div>';
+        return;
+      }
+      _guestTriage.data = res;
+      renderGuestTriage();
+    })
+    .withFailureHandler(function(err) {
+      document.getElementById('gtBody').innerHTML = '<div style="padding:20px;color:#b91c1c">' + escHTML(err.message) + '</div>';
+    })
+    .getGuestTriagePanel(row);
+}
+
+function closeGuestTriage() {
+  document.getElementById('gtOverlay').classList.remove('open');
+  document.getElementById('gtModal').classList.remove('open');
+}
+
+function renderGuestTriage() {
+  var data = _guestTriage.data || { rows: [], counts: {} };
+  var q = (_guestTriage.q || '').toLowerCase();
+  var rows = (data.rows || []).filter(function(r) {
+    if (_guestTriage.status && String(r.status || '').toLowerCase() !== _guestTriage.status) return false;
+    if (_guestTriage.side && String(r.side || '') !== _guestTriage.side) return false;
+    if (!q) return true;
+    return [r.name, r.email, r.company, r.title, r.status].join(' ').toLowerCase().indexOf(q) !== -1;
+  });
+  var c = data.counts || {};
+  var html = '<div class="gt-summary">' +
+    '<span><b>' + (c.total || 0) + '</b> RSVPs</span>' +
+    '<span><b>' + (c.confirmed || 0) + '</b> confirmed</span>' +
+    '<span><b>' + (c.waitlisted || 0) + '</b> waitlisted</span>' +
+    '<span><b>' + (c.brand || 0) + '</b> brand / <b>' + (c.vendor || 0) + '</b> vendor</span>' +
+    '<span><b>' + (c.remainingCapacity || 0) + '</b> seats left</span></div>' +
+    '<div class="gt-filters">' +
+      '<input id="gtSearch" type="search" placeholder="Search name, email, company" value="' + escAttr(_guestTriage.q) + '" oninput="_guestTriage.q=this.value;renderGuestTriage()">' +
+      '<select onchange="_guestTriage.status=this.value;renderGuestTriage()"><option value="">All statuses</option>' +
+        ['Pending','Approved','Waitlisted','Declined','Cancelled'].map(function(s) {
+          return '<option' + (_guestTriage.status === s.toLowerCase() ? ' selected' : '') + ' value="' + s.toLowerCase() + '">' + s + '</option>';
+        }).join('') + '</select>' +
+      '<select onchange="_guestTriage.side=this.value;renderGuestTriage()"><option value="">Brand and vendor</option>' +
+        '<option value="brand"' + (_guestTriage.side === 'brand' ? ' selected' : '') + '>Brand</option>' +
+        '<option value="vendor"' + (_guestTriage.side === 'vendor' ? ' selected' : '') + '>Vendor / sponsor</option></select>' +
+    '</div>';
+  if (!rows.length) html += '<div class="empty-state"><p>No guests match that filter.</p></div>';
+  else {
+    html += '<div class="gt-table">' + rows.map(function(r) {
+      return '<div class="gt-row" id="gt-row-' + r.row + '">' +
+        '<div><b>' + escHTML(r.name || 'Guest') + '</b><div class="gt-meta">' + escHTML([r.title, r.company].filter(Boolean).join(' · ')) + '</div>' +
+        '<div class="gt-meta">' + escHTML(r.email || '') + (r.submittedAt ? ' · ' + escHTML(r.submittedAt) : '') + '</div></div>' +
+        '<div class="gt-side">' + escHTML(r.side || 'brand') + '</div>' +
+        '<div class="gt-status">' + escHTML(r.status || '') + '</div>' +
+        '<div class="gt-actions">' +
+          '<button type="button" class="btn-solid sm" onclick="triageGuest(' + r.row + ',\'confirm\')">Confirm</button>' +
+          '<button type="button" class="btn-line sm" onclick="triageGuest(' + r.row + ',\'waitlist\')">Waitlist</button>' +
+          '<button type="button" class="btn-line sm" onclick="triageGuest(' + r.row + ',\'decline\')">Decline</button>' +
+        '</div></div>';
+    }).join('') + '</div>';
+  }
+  document.getElementById('gtTitle').textContent = (data.title || 'Guest list') + ' · triage';
+  document.getElementById('gtBody').innerHTML = html;
+}
+
+function triageGuest(sheetRow, action) {
+  var rowEl = document.getElementById('gt-row-' + sheetRow);
+  if (rowEl) rowEl.style.opacity = '0.55';
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!res || res.success === false) {
+        showToast((res && res.error) || 'Could not update that RSVP', true);
+        if (rowEl) rowEl.style.opacity = '';
+        return;
+      }
+      _guestTriage.data = res;
+      renderGuestTriage();
+      showToast('Updated to ' + ((res.updated && res.updated.status) || action));
+    })
+    .withFailureHandler(function(err) {
+      showToast(err.message, true);
+      if (rowEl) rowEl.style.opacity = '';
+    })
+    .triageGuestRsvp(_guestTriage.row, sheetRow, action);
+}
+
 // Start on load
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
@@ -5457,6 +5712,21 @@ if (document.readyState === 'loading') {
     <div class="apollo-loading">Select an email sequence to view.</div>
   </div>
 </div>
+
+<div class="modal-overlay" id="gtOverlay" onclick="closeGuestTriage()"></div>
+<div id="gtModal" class="ib-modal" role="dialog" aria-modal="true" aria-labelledby="gtTitle">
+  <div class="am-top"><h2 id="gtTitle">Guest list triage</h2><button type="button" class="icon-btn" onclick="closeGuestTriage()" aria-label="Close">✕</button></div>
+  <div class="ib-body am-body" id="gtBody"></div>
+</div>
+<style>
+  .gt-summary { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; font-size:13px; color:#3d5c57; }
+  .gt-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .gt-filters input, .gt-filters select { min-height:36px; padding:6px 10px; border:1px solid #d5ddd4; border-radius:8px; }
+  .gt-row { display:grid; grid-template-columns: minmax(0,1.6fr) 80px 90px auto; gap:10px; align-items:center; padding:10px 0; border-bottom:1px solid #e4e8dc; }
+  .gt-meta { font-size:12px; color:#5e6b69; }
+  .gt-actions { display:flex; flex-wrap:wrap; gap:6px; }
+  @media (max-width: 720px) { .gt-row { grid-template-columns: 1fr; } }
+</style>
 
 </body>
 </html>

@@ -601,7 +601,25 @@ function createEventWithWizard(eventData) {
   var draft = (mode === 'clone')
     ? sanitizeClonedEventContent_(sourceContent, scrub, token)
     : buildPresetLandingDraft_(preset ? preset.id : clean.eventType, clean, token);
+  if (typeof mergeUxFieldsIntoContent_ === 'function') {
+    mergeUxFieldsIntoContent_(draft, {
+      heroImageUrl: eventData.heroImageUrl || '',
+      hideVenueUntilConfirmed: eventData.hideVenueUntilConfirmed,
+      rsvpMode: eventData.rsvpMode,
+      themePreset: eventData.themePreset,
+      accentColor: eventData.accentColor,
+      surfaceColor: eventData.surfaceColor,
+      eyebrowBadge: eventData.eyebrowBadge,
+      ctaLabel: eventData.ctaLabel,
+      vibeNote: eventData.vibeNote
+    });
+  }
   saveEventContent_(clean.eventName, draft);
+  if (eventData.heroImageUrl && created.row && typeof applyBrandCover === 'function' && /^brandcover:/i.test(String(eventData.heroImageUrl))) {
+    try { applyBrandCover(created.row, String(eventData.heroImageUrl).replace(/^brandcover:/i, '')); } catch (coverErr) {}
+  } else if (eventData.coverUpload && eventData.coverUpload.base64Data && created.row && typeof uploadEventCover === 'function') {
+    try { uploadEventCover(created.row, eventData.coverUpload.base64Data, eventData.coverUpload.fileName, eventData.coverUpload.mimeType); } catch (upErr) {}
+  }
 
   try {
     var existingQ = (typeof getRsvpQuestions_ === 'function') ? getRsvpQuestions_(clean.eventName) : [];

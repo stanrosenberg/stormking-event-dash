@@ -818,7 +818,13 @@ function regState(d) {
   return (s === 'waitlist' || s === 'closed') ? s : 'open';
 }
 // One place for the CTA wording so hero, header, bottom bar and form agree.
-function ctaLabel(d) { return regState(d) === 'waitlist' ? 'Join the waitlist' : 'Request a seat'; }
+function ctaLabel(d) {
+  if (regState(d) === 'waitlist') return 'Join the waitlist';
+  var custom = d && (d.ctaLabel || (d.theme && d.theme.ctaLabel));
+  if (custom && String(custom).trim() && String(custom).trim() !== 'Request a Seat') return String(custom).trim();
+  if (d && d.rsvpMode === 'request') return 'Request an invite';
+  return custom && String(custom).trim() ? String(custom).trim() : 'Request a seat';
+}
 function submitLabel(d) { return regState(d) === 'waitlist' ? 'Join the waitlist' : 'Submit request'; }
 // CV84: rsvpOpen is false while the event has no response sheet (server sends it).
 function rsvpsOpeningSoon(d) { return !!d && d.rsvpOpen === false && !isPastEvent(d) && regState(d) !== 'closed'; }
@@ -857,6 +863,7 @@ function joinNames(list) {
 }
 
 function directionsUrl(d) {
+  if (d && d.hideVenueUntilConfirmed) return '';
   var q = [d.venue, d.city].filter(function(x) { return x && x !== 'Virtual'; }).join(', ');
   return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
 }
@@ -958,6 +965,7 @@ function init() {
     draftBanner.textContent = 'Draft preview. This page is not on the public link yet.';
     document.body.insertBefore(draftBanner, document.body.firstChild);
   }
+  applyEventTheme(LP_DATA);
   renderHero();
   renderAboutEvent();
   renderSponsor();
@@ -983,7 +991,27 @@ function pickHeroSubhead(d, h1Text) {
   return d.eventTopic;
 }
 
+function applyEventTheme(d) {
+  var theme = (d && d.theme) || {};
+  var root = document.documentElement;
+  if (theme.accentColor) {
+    root.style.setProperty('--sk-primary', theme.accentColor);
+    root.style.setProperty('--sk-sage', theme.accentColor);
+  }
+  if (theme.surfaceColor) root.style.setProperty('--sk-bg', theme.surfaceColor);
+  if (theme.heroColor) root.style.setProperty('--sk-deep', theme.heroColor);
+  if (theme.onHero) root.style.setProperty('--sk-on-dark', theme.onHero);
+  if (theme.preset) document.body.setAttribute('data-theme', theme.preset);
+}
+
+function venueIsHidden(d) {
+  return !!(d && d.hideVenueUntilConfirmed);
+}
+
 function buildEyebrow(d) {
+  if (d && (d.eyebrowBadge || (d.theme && d.theme.eyebrowBadge))) {
+    return String(d.eyebrowBadge || d.theme.eyebrowBadge).trim();
+  }
   // CV95: Member-led hides sponsors on any event; only roundtables get the label.
   if (d.isMemberOnly && /roundtable/i.test(String(d.eventType || ''))) return 'Storm King Exec Network · Member-led roundtable';
   var type = String(d.eventType || '').trim();
@@ -1065,13 +1093,19 @@ function renderHero() {
       '<div class="sk-detail-main">Virtual · Google Meet</div>' +
       '<div class="sk-detail-sub">Link arrives with your calendar invite</div></div></li>';
   } else if (d.venue || d.city) {
-    var venueMain = d.venue
-      ? (d.venueWebsiteUrl ? '<a href="' + escHTML(d.venueWebsiteUrl) + '" target="_blank" rel="noopener">' + escHTML(d.venue) + '</a>' : escHTML(d.venue))
-      : escHTML(d.city);
-    var dir = directionsUrl(d);
+    var hiddenVenue = venueIsHidden(d);
+    var venueMain = hiddenVenue
+      ? escHTML(d.city || 'Location shared after confirmation')
+      : (d.venue
+        ? (d.venueWebsiteUrl ? '<a href="' + escHTML(d.venueWebsiteUrl) + '" target="_blank" rel="noopener">' + escHTML(d.venue) + '</a>' : escHTML(d.venue))
+        : escHTML(d.city));
+    var dir = hiddenVenue ? '' : directionsUrl(d);
     var subBits = [];
-    if (d.venue && d.city) subBits.push(escHTML(d.city));
-    if (dir) subBits.push('<a href="' + escHTML(dir) + '" target="_blank" rel="noopener">Directions</a>');
+    if (hiddenVenue) subBits.push('Exact venue shared after confirmation');
+    else {
+      if (d.venue && d.city) subBits.push(escHTML(d.city));
+      if (dir) subBits.push('<a href="' + escHTML(dir) + '" target="_blank" rel="noopener">Directions</a>');
+    }
     left += '<li class="sk-detail"><span class="sk-detail-ico">' + icon('pin') + '</span><div>' +
       '<div class="sk-detail-main">' + venueMain + '</div>' +
       (subBits.length ? '<div class="sk-detail-sub">' + subBits.join(' · ') + '</div>' : '') +
@@ -1120,7 +1154,7 @@ function renderHero() {
         ? 'Requests for this one are closed. Members hear about the next one first.'
         : rsvpsOpeningSoon(d)
           ? 'Requests open shortly. Check back soon.'
-          : (d.requiresApproval ? 'Small group by design. We review every request and confirm by email.' : '');
+          : (d.vibeNote || (d.theme && d.theme.vibeNote) || (d.requiresApproval ? 'Small group by design. We review every request and confirm by email.' : ''));
     if (note) left += '<p class="sk-hero-note">' + escHTML(note) + '</p>';
   }
 
@@ -1138,10 +1172,10 @@ function renderHero() {
       '<div class="sk-cover-dots">' + slides.map(function(u, i) {
         return '<button type="button" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : '') + ' data-i="' + i + '"></button>';
       }).join('') + '</div></div>' +
-      (d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
+      (!venueIsHidden(d) && d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
   } else if (slides.length === 1) {
     right = '<div class="sk-cover"><img src="' + escHTML(slides[0]) + '"' + lhSrcset(slides[0]) + ' fetchpriority="high" alt="' + escHTML(d.venue || 'Venue') + '">' +
-      (d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
+      (!venueIsHidden(d) && d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
   } else if (dt) {
     right = '<div class="sk-datetile" aria-hidden="true">' +
       '<div class="sk-datetile-month">' + escHTML(fmt(dt, { month: 'long' })) + '</div>' +
@@ -1312,6 +1346,12 @@ function renderVenue() {
   var d = LP_DATA;
   var wrap = document.getElementById('skVenue');
   var name = d.venue || '', desc = d.venueDescription || '', site = d.venueWebsiteUrl || '';
+  if (venueIsHidden(d)) {
+    wrap.style.display = '';
+    document.getElementById('lpVenueSection').innerHTML = '<p class="sk-eyebrow">The venue</p><div class="sk-card sk-venue"><div class="sk-venue-body"><h3 class="sk-venue-name">' +
+      escHTML(d.city || 'Location shared after confirmation') + '</h3><p class="sk-venue-meta">Exact venue shared after confirmation.</p></div></div>';
+    return;
+  }
   if (name === 'Virtual' || (!name && !d.venueImageUrl && !desc && !site)) { wrap.style.display = 'none'; return; }
   if (!desc && !site) { wrap.style.display = 'none'; return; } // name + photo are already in the hero
 
@@ -1548,7 +1588,7 @@ function handleLpSubmit() {
   google.script.run
     .withSuccessHandler(function(result) {
       if (result && result.success) {
-        showLpConfirmation(result.waitlisted ? 'waitlisted' : (result.status === 'pending' ? 'pending' : 'confirmed'));
+        showLpConfirmation(result.waitlisted ? 'waitlisted' : (result.status === 'pending' ? 'pending' : 'confirmed'), result);
       } else {
         btn.disabled = false;
         btn.textContent = submitLabel(d);
@@ -1620,7 +1660,7 @@ function startCoverSlides() {
   play();
 }
 
-function showLpConfirmation(status) {
+function showLpConfirmation(status, result) {
   var d = LP_DATA;
   var questions = d.questions || [];
   var firstName = '', email = '';
@@ -1676,7 +1716,9 @@ function showLpConfirmation(status) {
     if (d.eventDate) parts.push(formatDateLong(d.eventDate));
     if (timeLine(d)) parts.push(timeLine(d));
   }
-  if (d.venue) parts.push(d.venue === 'Virtual' ? 'Virtual (Google Meet)' : d.venue);
+  if (result && result.venue) parts.push(result.venue);
+  else if (d.hideVenueUntilConfirmed) parts.push(d.city || 'Exact venue shared after confirmation');
+  else if (d.venue) parts.push(d.venue === 'Virtual' ? 'Virtual (Google Meet)' : d.venue);
   html += '<div class="event-summary"><strong>' + escHTML(pickHeroTitle(d)) + '</strong><br>' + escHTML(parts.join(' · ')) + '</div></div>';
 
   document.getElementById('skRequestHead').innerHTML = '';
