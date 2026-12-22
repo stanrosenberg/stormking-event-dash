@@ -688,6 +688,18 @@
         <input type="text" class="lpe-input" id="lpe-b-externalEventName" oninput="markFieldDirty(this)">
         <div class="lpe-help">Guests see this. Leave blank to use the internal event name.</div>
       </div>
+      <div class="lpe-grid-2">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-slug">URL slug</label>
+          <input type="text" class="lpe-input" id="lpe-b-slug" placeholder="shoptalk-welcome-party" oninput="markFieldDirty(this)">
+          <div class="lpe-help">Public link key. Lowercase letters, numbers, and hyphens. Changing it keeps the old slug in Legacy aliases so shared links still work.</div>
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-legacyAliases">Legacy aliases</label>
+          <input type="text" class="lpe-input" id="lpe-b-legacyAliases" placeholder="Old name, old-slug" oninput="markFieldDirty(this)">
+          <div class="lpe-help">Comma-separated old names or slugs that should still open this event.</div>
+        </div>
+      </div>
       <div class="lpe-field">
         <label class="lpe-field-label" for="lpe-b-eventTopic">Sub-headline</label>
         <textarea class="lpe-textarea" id="lpe-b-eventTopic" style="min-height:60px" oninput="markFieldDirty(this)"></textarea>
@@ -2312,7 +2324,7 @@
     // ─────────── CV73: Page basics / Registration / Who's coming / About SK ───────────
     // Inputs on the Page basics card, keyed by the field name the server expects.
     var BASICS_IDS = ['externalEventName', 'eventTopic', 'audience', 'eventType', 'eventDate',
-      'startTime', 'endTime', 'timezone', 'venue', 'city', 'host', 'sponsors'];
+      'startTime', 'endTime', 'timezone', 'venue', 'city', 'host', 'sponsors', 'slug', 'legacyAliases'];
 
     function basicsCurrent(d) {
       var st = d.settings || {};
@@ -2329,7 +2341,9 @@
         city: d.city || '',
         host: d.host || '',
         sponsors: d.sponsors || '',
-        isMemberOnly: !!d.isMemberOnly
+        isMemberOnly: !!d.isMemberOnly,
+        slug: (d.settings && d.settings.slug) || d.slug || d.canonicalSlug || '',
+        legacyAliases: (d.settings && d.settings.legacyAliases) || d.legacyAliases || ''
       };
     }
 
@@ -2524,6 +2538,19 @@
       });
       var mo = document.getElementById('lpe-b-isMemberOnly');
       if (mo.checked !== cur.isMemberOnly) changed.isMemberOnly = mo.checked;
+      if (changed.slug !== undefined) {
+        var oldSlug = String(cur.slug || '').trim();
+        var nextSlug = String(changed.slug || '').trim().toLowerCase();
+        changed.slug = nextSlug;
+        if (oldSlug && nextSlug && oldSlug.toLowerCase() !== nextSlug) {
+          var aliasNow = String((document.getElementById('lpe-b-legacyAliases') || {}).value || cur.legacyAliases || '');
+          var aliasParts = aliasNow.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+          if (aliasParts.map(function(s) { return s.toLowerCase(); }).indexOf(oldSlug.toLowerCase()) === -1) aliasParts.push(oldSlug);
+          changed.legacyAliases = aliasParts.join(', ');
+          var aliasEl = document.getElementById('lpe-b-legacyAliases');
+          if (aliasEl) aliasEl.value = changed.legacyAliases;
+        }
+      }
       if (!Object.keys(changed).length) { showToast('No changes to save'); return; }
       if (changed.eventDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(changed.eventDate)) { showToast('Pick a date', true); return; }
       var btn = document.getElementById('lpe-b-save');
@@ -2534,6 +2561,7 @@
           if (res && res.success) {
             BASICS_IDS.forEach(function(k) { markFieldClean('lpe-b-' + k); });
             markFieldClean(mo);
+            markFieldClean('lpe-b-legacyAliases');
             showToast('Saved: ' + ((res.saved || []).join(', ') || 'page basics'));
             reloadEditorData();
           } else {

@@ -521,9 +521,12 @@ function saveStructuredLandingPatch_(eventName, variant, patch, docContent, docC
   return content;
 }
 
-function landingUrlsFor_(eventName, variant, content) {
+function landingUrlsFor_(eventName, variant, content, event) {
   var webApp = (typeof CONFIG !== 'undefined' && CONFIG.WEB_APP_URL) ? CONFIG.WEB_APP_URL : '';
-  var slug = String(eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var slug = '';
+  if (event && typeof canonicalEventSlug_ === 'function') slug = canonicalEventSlug_(event);
+  if (!slug && typeof generateEventSlug_ === 'function') slug = generateEventSlug_(eventName);
+  if (!slug) slug = String(eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
   var publicUrl = webApp + '?view=landing&event=' + slug + (variant === 'b' ? '&v=b' : '');
   var token = content && content._lpPreviewToken;
   return {
@@ -586,7 +589,9 @@ function createEventWithWizard(eventData) {
     isMemberOnly: !!eventData.isMemberOnly,
     host: eventData.host || '',
     publishToWebsite: !!eventData.publishToWebsite,
-    skipAutoCopy: mode === 'clone'
+    skipAutoCopy: mode === 'clone',
+    slug: eventData.slug || '',
+    legacyAliases: eventData.legacyAliases || ''
   };
 
   var created = addNewEvent(clean);
@@ -637,9 +642,11 @@ function createEventWithWizard(eventData) {
     preflight.warnings.push(pfErr.message);
   }
 
-  var urls = landingUrlsFor_(clean.eventName, 'a', draft);
+  var urls = landingUrlsFor_(clean.eventName, 'a', draft, event);
   var internal = (typeof getInternalBaseUrl === 'function') ? getInternalBaseUrl() : (CONFIG.WEB_APP_URL || '');
-  var slug = String(clean.eventName).toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var slug = (event && typeof canonicalEventSlug_ === 'function')
+    ? canonicalEventSlug_(event)
+    : ((typeof generateEventSlug_ === 'function') ? generateEventSlug_(clean.eventName) : String(clean.eventName).toLowerCase().replace(/[^a-z0-9]/g, '-'));
   return {
     success: true,
     row: created.row,
@@ -664,7 +671,7 @@ function setLandingPublishStatus(eventRow, status) {
   if (!content._lpPreviewToken) content._lpPreviewToken = pbPreviewToken_();
   saveEventContent_(event.eventName, content);
   try { bustEventsCache_(); } catch (e) {}
-  var urls = landingUrlsFor_(event.eventName, 'a', content);
+  var urls = landingUrlsFor_(event.eventName, 'a', content, event);
   return {
     success: true,
     lpStatus: landingPublishStatus_(content),

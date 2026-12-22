@@ -30,7 +30,7 @@ function buildWebsiteEvents_() {
   events.sort(function (a, b) { return a.eventDate < b.eventDate ? -1 : a.eventDate > b.eventDate ? 1 : 0; });
 
   return events.map(function (ev) {
-    var slug = String(ev.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+    var slug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(ev) : String(ev.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
     var d = new Date(ev.eventDate + 'T12:00:00');
     var time = '';
     if (ev.startTime) time = formatTimeForDisplay_(ev.startTime) + (ev.endTime ? '–' + formatTimeForDisplay_(ev.endTime) : '');

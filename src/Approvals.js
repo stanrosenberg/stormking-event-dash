@@ -577,6 +577,7 @@ function openResponseSheet_(event) {
 
 /** Slug used in every public URL for an event. */
 function eventSlug_(event) {
+  if (typeof canonicalEventSlug_ === 'function') return canonicalEventSlug_(event);
   return String((event && event.eventName) || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
 }
 
