@@ -275,6 +275,7 @@
     .sk-hero-left > .sk-hero-ctas { order: 2; }
     .sk-hero-left > .sk-hero-note { order: 3; margin-bottom: 28px; }
     .sk-hero-left > .sk-going { order: 4; }
+    .sk-hero-left > .sk-confirmed-brands { order: 4; }
     .sk-hero-left > .sk-hosts { order: 5; margin-bottom: 0; }
 
     .sk-hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
@@ -1207,7 +1208,9 @@ function renderHero() {
   // CV73: one social-proof block (was a "Confirmed:" chip in the hero AND a
   // separate brand band below it, naming the same brands twice). Lives in the
   // hero so it's on the first screen on phones.
-  left += renderGoing(d);
+  var confirmedBrandsHtml = renderConfirmedBrandsAttending(d);
+  left += confirmedBrandsHtml;
+  if (!confirmedBrandsHtml) left += renderGoing(d);
 
   var state = regState(d);
   if (!isPastEvent(d) && state !== 'open') {
@@ -1272,6 +1275,20 @@ function renderHero() {
     if (!acceptingRequests(d)) hc.style.display = 'none';
     else hc.textContent = ctaLabel(d);
   }
+}
+
+// Privacy-safe confirmed brand names. Hidden when the event toggle is off
+// or when no qualifying brands exist. Never renders guest names or emails.
+function renderConfirmedBrandsAttending(d) {
+  if (!d || d.showConfirmedBrands === false) return '';
+  var names = Array.isArray(d.confirmedBrands) ? d.confirmedBrands.filter(function (n) {
+    return typeof n === 'string' && n && n.indexOf('@') === -1;
+  }) : [];
+  if (!names.length) return '';
+  var html = '<div class="sk-going sk-confirmed-brands"><p class="sk-going-label">Confirmed Brands Attending</p><ul class="sk-going-list">';
+  for (var i = 0; i < names.length; i++) html += '<li>' + escHTML(names[i]) + '</li>';
+  html += '</ul></div>';
+  return html;
 }
 
 // Brand names as pills (wrap cleanly at any width; no dangling separators).

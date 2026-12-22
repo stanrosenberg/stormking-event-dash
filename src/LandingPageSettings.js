@@ -266,7 +266,8 @@ function saveLandingPageBasics(eventRow, fields) {
     // Anything the website card shows invalidates the feed cache.
     if (has('hideVenueUntilConfirmed') || has('rsvpMode') || has('themePreset') || has('accentColor') ||
         has('surfaceColor') || has('eyebrowBadge') || has('ctaLabel') || has('vibeNote') || has('heroImageUrl') ||
-        has('perkChips') || has('timelineStops') || has('inTheRoom') || has('galleryImageUrls')) {
+        has('perkChips') || has('timelineStops') || has('inTheRoom') || has('galleryImageUrls') ||
+        has('showConfirmedBrands')) {
       if (typeof saveEventUxFields_ === 'function') {
         var uxSave = saveEventUxFields_(eventRow, fields);
         if (uxSave && uxSave.success === false) return uxSave;

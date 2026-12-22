@@ -2045,6 +2045,7 @@ function renderAddEventForm(types, groups) {
       '<div class="field-group"><label class="field-label">Vibe note</label><input class="field-input" id="ae-vibe" placeholder="Game on, ShopTalk"></div>' +
     '</div>' +
     '<label style="display:flex;gap:10px;align-items:center;margin:8px 0 12px;font-size:14px;font-weight:600;color:#1a3d32;cursor:pointer"><input type="checkbox" id="ae-hide-venue" style="width:20px;height:20px;accent-color:#225C53"> Hide exact venue until confirmed</label>' +
+    '<label style="display:flex;gap:10px;align-items:center;margin:8px 0 12px;font-size:14px;font-weight:600;color:#1a3d32;cursor:pointer"><input type="checkbox" id="ae-show-confirmed-brands" checked style="width:20px;height:20px;accent-color:#225C53"> Show confirmed brands on public page</label>' +
     '<div class="field-row">' +
       '<div class="field-group">' +
         '<label class="field-label">Target Attendees</label>' +
@@ -2363,6 +2364,7 @@ function submitAddEvent() {
     ctaLabel: ((document.getElementById('ae-cta') || {}).value || '').trim(),
     vibeNote: ((document.getElementById('ae-vibe') || {}).value || '').trim(),
     hideVenueUntilConfirmed: !!(document.getElementById('ae-hide-venue') || {}).checked,
+    showConfirmedBrands: !!(document.getElementById('ae-show-confirmed-brands') || { checked: true }).checked,
     heroImageUrl: ((document.getElementById('ae-brand-cover') || {}).value) ? ('brandcover:' + document.getElementById('ae-brand-cover').value) : ''
   };
 

@@ -295,6 +295,18 @@ function sanitizePublicLanding_(landing) {
   if (out.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {
     redactPublicVenue_(out, data, data);
   }
+  var showBrands = (typeof showConfirmedBrands_ === 'function')
+    ? showConfirmedBrands_(data, data)
+    : !(data.showConfirmedBrands === false || /^(no|n|false|0|off)$/i.test(String(data.showConfirmedBrands || '')));
+  var brands = [];
+  if (showBrands) {
+    if (typeof sanitizeConfirmedBrandList_ === 'function') brands = sanitizeConfirmedBrandList_(data.confirmedBrands);
+    else if (Array.isArray(data.confirmedBrands)) {
+      brands = data.confirmedBrands.filter(function (name) { return typeof name === 'string' && name && name.indexOf('@') === -1; }).slice(0, 16);
+    }
+  }
+  out.showConfirmedBrands = !!showBrands;
+  out.confirmedBrands = brands;
   return out;
 }
 
