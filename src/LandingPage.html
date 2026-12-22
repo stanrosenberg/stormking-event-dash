@@ -167,6 +167,9 @@
 
     /* ══════════ Hero ══════════ */
     .sk-hero { background: var(--sk-deep); border-top: 4px solid var(--sk-sage); color: #fff; }
+    body[data-theme="cabana-pool-party"] { background: var(--sk-bg); }
+    body[data-theme="cabana-pool-party"] .sk-hero { border-top-color: #E8D7B8; }
+    body[data-theme="cabana-pool-party"] .sk-card { background: var(--sk-card); box-shadow: 0 10px 28px rgba(11, 45, 72, 0.08); }
     .sk-hero-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -1001,6 +1004,15 @@ function applyEventTheme(d) {
   if (theme.surfaceColor) root.style.setProperty('--sk-bg', theme.surfaceColor);
   if (theme.heroColor) root.style.setProperty('--sk-deep', theme.heroColor);
   if (theme.onHero) root.style.setProperty('--sk-on-dark', theme.onHero);
+  if (theme.cardColor) root.style.setProperty('--sk-card', theme.cardColor);
+  if (theme.lineColor) {
+    root.style.setProperty('--sk-line', theme.lineColor);
+    root.style.setProperty('--sk-line-soft', theme.lineColor);
+  }
+  if (theme.sandColor) {
+    root.style.setProperty('--sk-sage-light', theme.sandColor);
+    root.style.setProperty('--sk-tint', theme.sandColor);
+  }
   if (theme.preset) document.body.setAttribute('data-theme', theme.preset);
 }
 

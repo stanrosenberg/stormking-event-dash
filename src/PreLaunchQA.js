@@ -553,6 +553,18 @@ function evaluateEventQa_(ev, ctx, checkDocs) {
   // CHECK 7: Cover, theme colors, venue privacy, archive flag
   // -----------------------------------------------------------------------
   var ux = content || {};
+  if (ux.themePreset && typeof isKnownThemePreset_ === 'function' && !isKnownThemePreset_(ux.themePreset)) {
+    add('WARN', 'theme', 'Theme preset "' + ux.themePreset + '" is not on the Event Dash preset allowlist.');
+  } else if (ux.themePreset && typeof isKnownThemePreset_ !== 'function') {
+    var qaThemeAllow = {
+      classic: true, 'flagship-party': true, 'editorial-dark': true,
+      'warm-dinner': true, 'cabana-pool-party': true, custom: true
+    };
+    var qaPresetKey = String(ux.themePreset || '').trim().toLowerCase().replace(/[_\s]+/g, '-');
+    if (qaPresetKey && !qaThemeAllow[qaPresetKey]) {
+      add('WARN', 'theme', 'Theme preset "' + ux.themePreset + '" is not on the Event Dash preset allowlist.');
+    }
+  }
   if (ux.accentColor && typeof isValidHexColor_ === 'function' && String(ux.accentColor).trim() && !isValidHexColor_(ux.accentColor)) {
     add('WARN', 'theme', 'Custom accent color "' + ux.accentColor + '" is not a valid hex value.');
   }

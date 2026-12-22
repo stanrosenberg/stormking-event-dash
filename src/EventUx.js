@@ -74,6 +74,18 @@ var THEME_PRESETS_ = {
     onHero: '#F6EFE6',
     eyebrow: ''
   },
+  'cabana-pool-party': {
+    id: 'cabana-pool-party',
+    label: 'Cabana Pool Party',
+    accentColor: '#0E7490',
+    surfaceColor: '#F0F7FC',
+    heroColor: '#0B2D48',
+    onHero: '#F0F7FC',
+    sandColor: '#E8D7B8',
+    cardColor: '#FFFFFF',
+    lineColor: '#C5D9E8',
+    eyebrow: 'CABANA POOL PARTY'
+  },
   custom: {
     id: 'custom',
     label: 'Custom',
@@ -91,7 +103,8 @@ var BRAND_COVER_LIBRARY_ = [
   { id: 'editorial-evening', label: 'Editorial evening', preset: 'editorial-dark', accent: '#C9A227', surface: '#0C100E', ink: '#E8E2D2' },
   { id: 'warm-table', label: 'Warm table', preset: 'warm-dinner', accent: '#B85C38', surface: '#3D2A22', ink: '#F6EFE6' },
   { id: 'city-night', label: 'City night', preset: 'editorial-dark', accent: '#7EB6FF', surface: '#101826', ink: '#E8F1FF' },
-  { id: 'summit-day', label: 'Summit day', preset: 'classic', accent: '#9CA77E', surface: '#225C53', ink: '#F3F4EE' }
+  { id: 'summit-day', label: 'Summit day', preset: 'classic', accent: '#9CA77E', surface: '#225C53', ink: '#F3F4EE' },
+  { id: 'cabana-pool-party', label: 'Cabana Pool Party', preset: 'cabana-pool-party', accent: '#0E7490', surface: '#0B2D48', ink: '#F0F7FC', sand: '#E8D7B8', sky: '#1D6FA5' }
 ];
 
 function normalizeUxHeader_(name) {
@@ -134,8 +147,17 @@ function normalizeThemePreset_(value) {
   if (s === 'flagship' || s === 'party' || s === 'shoptalk') return 'flagship-party';
   if (s === 'editorial' || s === 'dark') return 'editorial-dark';
   if (s === 'warm' || s === 'dinner') return 'warm-dinner';
+  if (s === 'cabana' || s === 'pool' || s === 'pool-party' || s === 'cabana-party' || s === 'cabana-pool') return 'cabana-pool-party';
   if (THEME_PRESETS_[s]) return s;
   return s ? 'custom' : 'classic';
+}
+
+function isKnownThemePreset_(value) {
+  var raw = String(value || '').trim();
+  if (!raw) return true;
+  var normalized = normalizeThemePreset_(raw);
+  if (normalized === 'custom' && raw.toLowerCase().replace(/[_\s]+/g, '-') !== 'custom') return false;
+  return !!THEME_PRESETS_[normalized];
 }
 
 function normalizeRsvpMode_(value) {
@@ -171,6 +193,9 @@ function serializeTheme_(content, event) {
     surfaceColor: surface,
     heroColor: base.heroColor,
     onHero: base.onHero,
+    sandColor: base.sandColor || '',
+    cardColor: base.cardColor || '#FFFFFF',
+    lineColor: base.lineColor || '',
     eyebrowBadge: String(c.eyebrowBadge || ev.eyebrowBadge || '').trim(),
     ctaLabel: String(c.ctaLabel || ev.ctaLabel || '').trim(),
     vibeNote: String(c.vibeNote || ev.vibeNote || c.ctaTension || '').trim()
@@ -188,7 +213,7 @@ function validateThemeFields_(fields) {
   }
   if (f.themePreset != null && String(f.themePreset).trim()) {
     var preset = normalizeThemePreset_(f.themePreset);
-    if (!THEME_PRESETS_[preset] && preset !== 'custom') errors.push('Unknown theme preset.');
+    if (!isKnownThemePreset_(f.themePreset)) errors.push('Unknown theme preset.');
   }
   return { ok: errors.length === 0, errors: errors };
 }
@@ -196,7 +221,15 @@ function validateThemeFields_(fields) {
 function listThemePresets_() {
   return Object.keys(THEME_PRESETS_).map(function (id) {
     var p = THEME_PRESETS_[id];
-    return { id: p.id, label: p.label, accentColor: p.accentColor, surfaceColor: p.surfaceColor };
+    return {
+      id: p.id,
+      label: p.label,
+      accentColor: p.accentColor,
+      surfaceColor: p.surfaceColor,
+      heroColor: p.heroColor,
+      sandColor: p.sandColor || '',
+      cardColor: p.cardColor || '#FFFFFF'
+    };
   });
 }
 
@@ -222,12 +255,20 @@ function getBrandCover_(id) {
 function brandCoverSvg_(id) {
   var cover = getBrandCover_(id) || BRAND_COVER_LIBRARY_[0];
   var title = String(cover.label || 'Storm King').replace(/[<>&]/g, '');
+  var layers = '';
+  if (cover.sand || cover.sky) {
+    layers =
+      '<rect x="0" y="0" width="1200" height="630" fill="' + (cover.sky || cover.accent) + '" opacity="0.28"/>' +
+      '<ellipse cx="860" cy="470" rx="420" ry="160" fill="' + cover.accent + '" opacity="0.35"/>' +
+      '<rect x="0" y="548" width="1200" height="82" fill="' + (cover.sand || '#E8D7B8') + '" opacity="0.9"/>';
+  }
   return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">' +
     '<rect width="1200" height="630" fill="' + cover.surface + '"/>' +
+    layers +
     '<rect x="0" y="0" width="18" height="630" fill="' + cover.accent + '"/>' +
     '<circle cx="980" cy="120" r="180" fill="' + cover.accent + '" opacity="0.18"/>' +
     '<circle cx="1080" cy="520" r="140" fill="' + cover.accent + '" opacity="0.12"/>' +
-    '<text x="72" y="120" fill="' + cover.accent + '" font-family="Georgia, serif" font-size="28" letter-spacing="4">STORM KING</text>' +
+    '<text x="72" y="120" fill="' + (cover.sand || cover.accent) + '" font-family="Georgia, serif" font-size="28" letter-spacing="4">STORM KING</text>' +
     '<text x="72" y="330" fill="' + cover.ink + '" font-family="Georgia, serif" font-size="64">' + title + '</text>' +
     '<text x="72" y="400" fill="' + cover.ink + '" font-family="Helvetica, Arial, sans-serif" font-size="24" opacity="0.8">Exec Network event cover</text>' +
     '</svg>';
@@ -876,6 +917,7 @@ if (typeof module !== 'undefined' && module.exports) {
     isValidHexColor_: isValidHexColor_,
     normalizeHexColor_: normalizeHexColor_,
     normalizeThemePreset_: normalizeThemePreset_,
+    isKnownThemePreset_: isKnownThemePreset_,
     normalizeRsvpMode_: normalizeRsvpMode_,
     serializeTheme_: serializeTheme_,
     validateThemeFields_: validateThemeFields_,

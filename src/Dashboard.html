@@ -2002,6 +2002,7 @@ function renderAddEventForm(types, groups) {
         '<button type="button" class="btn-line sm" data-ae-cover="warm-table">Warm table</button>' +
         '<button type="button" class="btn-line sm" data-ae-cover="city-night">City night</button>' +
         '<button type="button" class="btn-line sm" data-ae-cover="summit-day">Summit day</button>' +
+        '<button type="button" class="btn-line sm" data-ae-cover="cabana-pool-party">Cabana Pool Party</button>' +
       '</div>' +
       '<input type="hidden" id="ae-brand-cover" value="">' +
     '</div>' +
@@ -2021,6 +2022,7 @@ function renderAddEventForm(types, groups) {
           '<option value="flagship-party">Flagship party</option>' +
           '<option value="editorial-dark">Editorial dark</option>' +
           '<option value="warm-dinner">Warm dinner</option>' +
+          '<option value="cabana-pool-party">Cabana Pool Party</option>' +
           '<option value="custom">Custom</option>' +
         '</select>' +
       '</div>' +
@@ -2108,7 +2110,7 @@ function refreshWizardSocialPreview() {
     img.style.backgroundImage = 'url("' + URL.createObjectURL(file.files[0]) + '")';
   } else if (img) {
     var cover = ((document.getElementById('ae-brand-cover') || {}).value || '');
-    img.style.background = cover === 'flagship-party' ? '#160E1C' : '#17453F';
+    img.style.background = cover === 'flagship-party' ? '#160E1C' : (cover === 'cabana-pool-party' ? '#0B2D48' : '#17453F');
   }
 }
 

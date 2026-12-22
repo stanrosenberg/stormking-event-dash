@@ -35,7 +35,11 @@ huge[0] = 0xFF; huge[1] = 0xD8; huge[2] = 0xFF;
 assert.strictEqual(ux.validateCoverUpload_({ bytes: huge, mimeType: 'image/jpeg' }).ok, false);
 assert.strictEqual(ux.coverFileName_('ShopTalk Welcome Party', 'png'), 'shoptalk-welcome-party-cover.png');
 assert.ok(ux.listBrandCovers_().some(function (c) { return c.id === 'flagship-party'; }));
+assert.ok(ux.listBrandCovers_().some(function (c) { return c.id === 'cabana-pool-party' && c.label === 'Cabana Pool Party'; }));
 assert.ok(/STORM KING/.test(ux.brandCoverSvg_('flagship-party')));
+assert.ok(/Cabana Pool Party/.test(ux.brandCoverSvg_('cabana-pool-party')));
+assert.ok(/#0B2D48/.test(ux.brandCoverSvg_('cabana-pool-party')));
+assert.ok(/#E8D7B8/.test(ux.brandCoverSvg_('cabana-pool-party')));
 
 var decoded = ux.validateCoverUpload_({
   base64Data: png.toString('base64'),
@@ -50,7 +54,12 @@ assert.strictEqual(ux.isValidHexColor_('#abc'), true);
 assert.strictEqual(ux.isValidHexColor_('green'), false);
 assert.strictEqual(ux.normalizeHexColor_('#abc'), '#AABBCC');
 assert.strictEqual(ux.normalizeThemePreset_('Flagship Party'), 'flagship-party');
+assert.strictEqual(ux.normalizeThemePreset_('Cabana Pool Party'), 'cabana-pool-party');
 assert.strictEqual(ux.normalizeThemePreset_(''), 'classic');
+assert.strictEqual(ux.isKnownThemePreset_('cabana-pool-party'), true);
+assert.strictEqual(ux.isKnownThemePreset_('Cabana Pool Party'), true);
+assert.strictEqual(ux.isKnownThemePreset_('neon-rave'), false);
+assert.ok(ux.listThemePresets_().some(function (p) { return p.id === 'cabana-pool-party' && p.label === 'Cabana Pool Party'; }));
 assert.strictEqual(ux.validateThemeFields_({ accentColor: '#FF4D2E', surfaceColor: '#0E0B12' }).ok, true);
 assert.strictEqual(ux.validateThemeFields_({ accentColor: 'red' }).ok, false);
 var theme = ux.serializeTheme_({
@@ -66,6 +75,16 @@ assert.strictEqual(theme.ctaLabel, 'Claim Your Spot');
 var custom = ux.serializeTheme_({ themePreset: 'custom', accentColor: '#112233', surfaceColor: '#fafafa' }, {});
 assert.strictEqual(custom.accentColor, '#112233');
 assert.strictEqual(custom.surfaceColor, '#FAFAFA');
+var cabana = ux.serializeTheme_({ themePreset: 'cabana-pool-party' }, {});
+assert.strictEqual(cabana.preset, 'cabana-pool-party');
+assert.strictEqual(cabana.label, 'Cabana Pool Party');
+assert.strictEqual(cabana.accentColor, '#0E7490');
+assert.strictEqual(cabana.surfaceColor, '#F0F7FC');
+assert.strictEqual(cabana.heroColor, '#0B2D48');
+assert.strictEqual(cabana.sandColor, '#E8D7B8');
+assert.strictEqual(cabana.cardColor, '#FFFFFF');
+assert.strictEqual(ux.validateThemeFields_({ themePreset: 'cabana-pool-party' }).ok, true);
+assert.strictEqual(ux.validateThemeFields_({ themePreset: 'neon-rave' }).ok, false);
 
 // --- RSVP mode ---
 assert.strictEqual(ux.normalizeRsvpMode_('Request to Attend'), 'request');
@@ -134,6 +153,14 @@ var sanitized = api.sanitizePublicLanding_(detailLanding);
 assert.strictEqual(sanitized.venue, 'Las Vegas');
 assert.strictEqual(sanitized.venueAddress, '');
 assert.strictEqual(sanitized.theme.preset, 'flagship-party');
+var cabanaLanding = api.sanitizePublicLanding_({
+  lpStatus: 'published',
+  themePreset: 'cabana-pool-party',
+  aboutEvent: 'Poolside welcome'
+});
+assert.strictEqual(cabanaLanding.theme.preset, 'cabana-pool-party');
+assert.strictEqual(cabanaLanding.theme.accentColor, '#0E7490');
+assert.strictEqual(cabanaLanding.theme.surfaceColor, '#F0F7FC');
 
 // Direct slug still resolves archived events.
 var archivedDetail = api.buildPublicEventDetail_(
