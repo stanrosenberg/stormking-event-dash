@@ -1,4 +1,5 @@
 /**
+ * CV96: Public URL slugs are independent of Config Column A. Header-matched Slug and Legacy Aliases columns resolve ?event= / ?preview= / RSVP keys (Slug, then aliases, then Column A). The Event Wizard and Page basics can edit the slug and keep old keys as aliases. Read-only JSON: ?api=events, ?api=event, and POST api=rsvp for an external front-end.
  * CV95 (Stan, 2026-12-17): Member-led (Config Col Y) can hide sponsors on any event type; the "Member-led roundtable" label only shows on roundtables (LandingPage.html, WebsiteFeed.gs). refreshLandingPages() (MultiDay.gs) rebuilds landing pages after a direct sheet edit.
  * CV94 (Stan, 2026-12-17): multi-day events (MultiDay.gs, Event setup > Details > Event days): guests pick which days, capacity and waitlist per day, one calendar invite per day, per-day check-in. The RSVP Survey card lists the questions again with edit, move, delete and add, and saving questions refreshes the landing page.
  * CV90 (Stan, 2026-12-14): the LP editor has a "What's missing" list at the top (anything blank or hidden on the live page, High/Medium/Low, each linking to its card), and a sponsor logo upload that is the exact same image as a logo already on the event is stopped with an "Upload anyway" choice (uploadLpImage + lpFindDuplicateLogo_, LandingPageEditor.html).
@@ -35,7 +36,7 @@
 
 // Version stamp -- helps verify the deployed version matches the editor version.
 // Increment this every time you deploy a new version.
-var CODE_VERSION = 95;
+var CODE_VERSION = 96;
 
 // Re-seed the Slack webhook into Script Properties. The live value is already
 // stored there; this is only for re-setting it. The URL is a secret and must not
@@ -542,7 +543,7 @@ function getLpShortLink(eventRow, variant) {
     var event = getEventByRow_(eventRow);
     if (!event) return { success: false, error: 'Event not found.' };
     var v = (variant === 'b') ? 'b' : 'a';
-    var slug = String(event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+    var slug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : String(event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
     var longUrl = (CONFIG.WEB_APP_URL || '') + '?view=landing&event=' + slug + (v === 'b' ? '&v=b' : '');
     // CV46: readable alias hint (tinyurl.com/sk-{slug}); falls back to a
     // hash-suffixed or random alias inside getShortenedUrl_ if taken.
@@ -729,8 +730,10 @@ function include_(filename) {
  * The ogimage route is skipped on purpose: it renders at a fixed 1200px width.
  */
 function doGet(e) {
+  var api = e && e.parameter && e.parameter.api;
+  if (api) return doGetRoute_(e);
   var out = doGetRoute_(e);
-  var view = (e && e.parameter && e.parameter.view) || 'dashboard';
+  var view = (e && e.parameter && e.parameter.view) || ((e && e.parameter && e.parameter.page) ? e.parameter.page : 'dashboard');
   if (view !== 'ogimage' && out && typeof out.addMetaTag === 'function') {
     try {
       out.addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
@@ -753,7 +756,10 @@ function doGet(e) {
 }
 
 function doGetRoute_(e) {
-  var view = (e && e.parameter && e.parameter.view) || 'dashboard';
+  if (e && e.parameter && e.parameter.api && typeof servePublicApiGet_ === 'function') {
+    return servePublicApiGet_(e);
+  }
+  var view = (e && e.parameter && (e.parameter.view || e.parameter.page)) || 'dashboard';
   var eventId = e && e.parameter && e.parameter.event;
   var token = e && e.parameter && e.parameter.token;
 
@@ -2163,13 +2169,14 @@ function getEventsFromConfig_lite_() {
 
   var data = sheet.getDataRange().getValues();
   var events = [];
+  var headers = data[0] || [];
 
   for (var i = 1; i < data.length; i++) {
     if (!data[i][0]) continue;
 
     var formattedDate = data[i][4] ? Utilities.formatDate(new Date(data[i][4]), Session.getScriptTimeZone(), 'yyyy-MM-dd') : null;
 
-    events.push({
+    var liteEvent = {
       row: i + 1,
       eventName: data[i][0],
       eventType: data[i][1],
@@ -2210,7 +2217,9 @@ function getEventsFromConfig_lite_() {
       websiteLink: data[i][50] || '',          // AY
       // Landing columns AD–AP, so getLandingData_ does not open Config again.
       lpConfig: lpConfigFromRowValues_(data[i])
-    });
+    };
+    if (typeof attachEventSlugFields_ === 'function') attachEventSlugFields_(liteEvent, data[i], headers);
+    events.push(liteEvent);
   }
 
   return events;
@@ -2218,6 +2227,10 @@ function getEventsFromConfig_lite_() {
 
 function getEventByIdLite_(eventId) {
   var events = eventsLiteCached_();  // CV78: 30-second cache (Perf.gs)
+  if (typeof resolveEventFromList_ === 'function') {
+    var hit = resolveEventFromList_(events, eventId);
+    return hit ? hit.event : null;
+  }
   return events.find(function(e) {
     return e.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-') === eventId;
   }) || null;
@@ -2301,6 +2314,7 @@ function getEventsFromConfig_() {
 
   var data = sheet.getDataRange().getValues();
   var events = [];
+  var headers = data[0] || [];
 
   // Resolve the calendar ID once for building event URLs
   var calendarId = '';
@@ -2325,7 +2339,7 @@ function getEventsFromConfig_() {
 
     var formattedDate = data[i][4] ? Utilities.formatDate(new Date(data[i][4]), Session.getScriptTimeZone(), 'yyyy-MM-dd') : null;
 
-    events.push({
+    var fullEvent = {
       row: i + 1,
       eventName: data[i][0],
       eventType: data[i][1],
@@ -2378,7 +2392,9 @@ function getEventsFromConfig_() {
       pctToGoal: null,
       variantCounts: null,
       isPast: false
-    });
+    };
+    if (typeof attachEventSlugFields_ === 'function') attachEventSlugFields_(fullEvent, data[i], headers);
+    events.push(fullEvent);
   }
 
   return events;
@@ -2392,6 +2408,10 @@ function getEventByRow_(row) {
 
 function getEventById_(eventId) {
   var events = getEventsFromConfig_();
+  if (typeof resolveEventFromList_ === 'function') {
+    var hit = resolveEventFromList_(events, eventId);
+    return hit ? hit.event : null;
+  }
   return events.find(function(e) {
     return e.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-') === eventId;
   }) || null;
@@ -2808,7 +2828,7 @@ function getShareUrl(eventRow) {
     token = generateShareToken(eventRow);
   }
 
-  var eventId = event.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var eventId = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : event.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-');
   var baseUrl = CONFIG.WEB_APP_URL || ScriptApp.getService().getUrl();
   return baseUrl + '?view=facebook-share&event=' + eventId + '&token=' + token;
 }
@@ -2850,7 +2870,7 @@ function getRsvpUrl(eventRow) {
     token = generateRsvpToken(eventRow);
   }
 
-  var eventId = event.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var eventId = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : event.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-');
   var baseUrl = CONFIG.WEB_APP_URL || ScriptApp.getService().getUrl();
   return baseUrl + '?view=rsvp&event=' + eventId + '&token=' + token;
 }
@@ -3678,6 +3698,18 @@ function addNewEvent(eventData) {
 
   var newRow = sheet.getLastRow();
   if (eventData.publishToWebsite) { try { sheet.getRange(newRow, 49).setValue('Yes'); clearWebsiteFeedCache_(); } catch (we) {} }  // 11/7: AW Publish to Website
+  try {
+    if (typeof ensureEventSlugColumns_ === 'function') {
+      var slugValue = String(eventData.slug || '').trim();
+      if (!slugValue && typeof generateEventSlug_ === 'function') {
+        slugValue = generateEventSlug_(eventData.externalEventName || eventData.eventName);
+      }
+      if (slugValue && typeof normalizeEventSlug_ === 'function') slugValue = normalizeEventSlug_(slugValue);
+      writeEventSlugCells_(sheet, newRow, slugValue, eventData.legacyAliases || '');
+    }
+  } catch (slugErr) {
+    Logger.log('Slug write failed: ' + slugErr.message);
+  }
 
   // Create calendar event (now uses Calendar Advanced Service for timed events + Meet)
   try {
@@ -4605,7 +4637,7 @@ function generateAllEventContent(eventRow, docUrl, options) {
   // jsdoc for the per-key behavior contract (email placeholders preserved
   // for Google Doc hyperlink rendering, LinkedIn shortened, Slack preserved,
   // everything else inline).
-  var lpSlug = (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var lpSlug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
   var lpUrl = lpSlug ? (getWebAppUrl() + '?view=landing&event=' + lpSlug) : '';
   var postEventPageUrl = getWebAppUrl() + '?view=postevent&event=' + event.row + '&token=' + (event.rsvpToken || '');
   substituteLinks_(result, { lpUrl: lpUrl, rsvpUrl: rsvpUrl, postEventUrl: postEventPageUrl, lpAlias: lpSlug ? ('sk-' + lpSlug) : '' });
@@ -5400,7 +5432,7 @@ function generateSingleContent(eventRow, contentType, options) {
   // hyperlinking, LinkedIn shortened, Slack preserved.
   try {
     var existingForLinks = getEventContent_(event.eventName) || {};
-    var lpSlugSC = (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+    var lpSlugSC = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
     var lpUrlSC = lpSlugSC ? (getWebAppUrl() + '?view=landing&event=' + lpSlugSC) : '';
     var rsvpUrlSC = existingForLinks._rsvpUrl || (event.rsvpToken ? (getWebAppUrl() + '?view=rsvp&event=' + lpSlugSC + '&token=' + event.rsvpToken) : '');
     var postEventUrlSC = (event.rsvpToken && event.row) ? (getWebAppUrl() + '?view=postevent&event=' + event.row + '&token=' + event.rsvpToken) : '';
@@ -6368,7 +6400,7 @@ function getLandingData_(event, variant) {
   }
 
   var webApp = CONFIG.WEB_APP_URL || '';
-  var slug = (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var slug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
 
   // Build an event-shaped projection for the credit-line helper that includes
   // the moderator name from Config Col AN (which lives on lpFields, not event).
@@ -6507,6 +6539,9 @@ function getLandingData_(event, variant) {
                             : (content.aboutSponsors || {})),
     lpSource:             resolvedCopy ? resolvedCopy.source : (docContent ? 'doc' : 'content'),
     lpStatus:             (typeof landingPublishStatus_ === 'function') ? landingPublishStatus_(content) : 'published',
+    lpPreviewToken:       content._lpPreviewToken || '',
+    sponsorFree:          (typeof eventHasSponsors_ === 'function') ? !eventHasSponsors_(event.sponsors) : !String(event.sponsors || '').trim(),
+    canonicalSlug:        slug,
 
     // Global
     aboutSken:            aboutSken,
@@ -6572,7 +6607,7 @@ function getLandingEditorData_(event, variant) {
     : null;
 
   var webApp = CONFIG.WEB_APP_URL || '';
-  var slug = (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var slug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
 
   var lpDocUrlA = lpFields.lpDocIdA ? ('https://docs.google.com/document/d/' + lpFields.lpDocIdA + '/edit') : '';
   var lpDocUrlB = lpFields.lpDocIdB ? ('https://docs.google.com/document/d/' + lpFields.lpDocIdB + '/edit') : '';
@@ -6599,6 +6634,9 @@ function getLandingEditorData_(event, variant) {
     venue:              event.venue || '',
     isMemberOnly:       !!event.isMemberOnly,
     driveFolderId:      event.driveFolderId || '',
+    slug:               event.slug || '',
+    legacyAliases:      event.legacyAliases || '',
+    canonicalSlug:      slug,
 
     // Editable Config fields (cols AD–AP), per variant where applicable
     venueImageUrl:        (variant === 'b' && lpFields.venueImageUrlB) ? lpFields.venueImageUrlB : (lpFields.venueImageUrl || ''),
@@ -7984,7 +8022,7 @@ function createEmailSequenceDoc_(event, content, isRoundtable, isDinner) {
   // generateAllEventContent step 3 + generateSingleContent regen path) so
   // we can convert them here into "here"-text hyperlinks instead of long
   // raw URLs inlined after the word.
-  var lpSlugDoc = (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var lpSlugDoc = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
   var lpUrlDoc = lpSlugDoc ? (getWebAppUrl() + '?view=landing&event=' + lpSlugDoc) : '';
   var rsvpUrlDoc = content._rsvpUrl || (event.rsvpToken ? (getWebAppUrl() + '?view=rsvp&event=' + lpSlugDoc + '&token=' + event.rsvpToken) : '');
 

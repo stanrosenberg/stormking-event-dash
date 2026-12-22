@@ -247,7 +247,49 @@ function onConfigEdit(e) {
       var rsvpToken = Utilities.getUuid().replace(/-/g, '').substring(0, 16);
       rsvpTokenCell.setValue(rsvpToken);
     }
+    try {
+      if (typeof ensureEventSlugColumns_ === 'function' && typeof preserveLegacyAliasesOnChange_ === 'function') {
+        var nameCells = readEventSlugCells_(sheet, row);
+        var oldName = String(e.oldValue || '').trim();
+        var newName = String(e.value || '').trim();
+        var nextSlug = nameCells.slug || ((typeof generateEventSlug_ === 'function') ? generateEventSlug_(newName) : '');
+        var nextAliases = nameCells.aliases;
+        if (oldName && oldName !== newName) {
+          nextAliases = preserveLegacyAliasesOnChange_({
+            oldSlug: nameCells.slug,
+            newSlug: nextSlug,
+            oldName: oldName,
+            newName: newName,
+            aliases: nameCells.aliases
+          });
+        }
+        writeEventSlugCells_(sheet, row, nextSlug, nextAliases);
+      }
+    } catch (slugEditErr) {}
   }
+
+  // Header-matched Slug column: keep the previous slug in Legacy Aliases.
+  try {
+    if (typeof eventSlugColumnIndexes_ === 'function' && typeof preserveLegacyAliasesOnChange_ === 'function') {
+      var headerRow = sheet.getRange(1, 1, 1, Math.max(sheet.getLastColumn(), 1)).getValues()[0];
+      var slugIdx = eventSlugColumnIndexes_(headerRow);
+      if (slugIdx.slug >= 0 && col === slugIdx.slug + 1) {
+        var slugCells = readEventSlugCells_(sheet, row);
+        var prevSlug = String(e.oldValue || '').trim();
+        var nowSlug = String(e.value || '').trim();
+        if (typeof normalizeEventSlug_ === 'function' && nowSlug) nowSlug = normalizeEventSlug_(nowSlug);
+        var eventNameNow = String(sheet.getRange(row, 1).getValue() || '').trim();
+        var aliasesNow = preserveLegacyAliasesOnChange_({
+          oldSlug: prevSlug,
+          newSlug: nowSlug,
+          oldName: eventNameNow,
+          newName: eventNameNow,
+          aliases: slugCells.aliases
+        });
+        writeEventSlugCells_(sheet, row, nowSlug, aliasesNow);
+      }
+    }
+  } catch (slugColErr) {}
 
   // Column T (20) = Form Description (master RSVP copy) → sync to Event Content JSON
   if (col === 20) {

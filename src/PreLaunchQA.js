@@ -71,6 +71,10 @@ function runPreLaunchQA(eventNameOrRow, options) {
     for (var j = 0; j < ctx.rows.length; j++) {
       if (ctx.rows[j].eventName.toLowerCase() === nameKey) { target = ctx.rows[j]; break; }
     }
+    if (!target && typeof resolveEventFromList_ === 'function') {
+      var hit = resolveEventFromList_(ctx.rows, eventNameOrRow);
+      if (hit) target = hit.event;
+    }
   }
 
   if (!target) {
@@ -202,7 +206,12 @@ function buildQaContext_() {
   var allCities = {};
 
   if (configSheet && configSheet.getLastRow() >= 2) {
-    var maxCol = Math.min(configSheet.getLastColumn(), 52);
+    if (typeof ensureEventSlugColumns_ === 'function') {
+      try { ensureEventSlugColumns_(configSheet); } catch (slugEnsureErr) {}
+    }
+    var maxCol = Math.max(configSheet.getLastColumn(), 1);
+    var headers = configSheet.getRange(1, 1, 1, maxCol).getValues()[0];
+    var slugIdx = (typeof eventSlugColumnIndexes_ === 'function') ? eventSlugColumnIndexes_(headers) : { slug: -1, aliases: -1 };
     var data = configSheet.getRange(2, 1, configSheet.getLastRow() - 1, maxCol).getValues();
     for (var i = 0; i < data.length; i++) {
       var r = data[i];
@@ -212,7 +221,9 @@ function buildQaContext_() {
       if (r[4]) {
         try { formattedDate = Utilities.formatDate(new Date(r[4]), tz, 'yyyy-MM-dd'); } catch (e) {}
       }
-      var slug = eventName.toLowerCase().replace(/[^a-z0-9]/g, '-');
+      var configSlug = (slugIdx.slug >= 0) ? String(r[slugIdx.slug] || '').trim() : '';
+      var legacyAliases = (slugIdx.aliases >= 0) ? String(r[slugIdx.aliases] || '').trim() : '';
+      var slug = configSlug ? configSlug.toLowerCase() : eventName.toLowerCase().replace(/[^a-z0-9]/g, '-');
       var ev = {
         row: i + 2,
         eventName: eventName,
@@ -231,7 +242,9 @@ function buildQaContext_() {
         lpDocIdA: String(r[36] || '').trim(),
         lpDocIdB: String(r[37] || '').trim(),
         websiteBlurb: String(r[49] || '').trim(),
-        slug: slug
+        slug: slug,
+        configSlug: configSlug,
+        legacyAliases: legacyAliases
       };
       rows.push(ev);
 
@@ -246,6 +259,13 @@ function buildQaContext_() {
       if (slug) {
         if (!slugOwners[slug]) slugOwners[slug] = [];
         slugOwners[slug].push(ev.row);
+      }
+      var aliasList = (typeof parseLegacyAliases_ === 'function') ? parseLegacyAliases_(legacyAliases) : String(legacyAliases || '').split(',').map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+      for (var al = 0; al < aliasList.length; al++) {
+        var aliasKey = String(aliasList[al] || '').trim().toLowerCase();
+        if (!aliasKey) continue;
+        if (!slugOwners[aliasKey]) slugOwners[aliasKey] = [];
+        if (slugOwners[aliasKey].indexOf(ev.row) === -1) slugOwners[aliasKey].push(ev.row);
       }
 
       var spList = qaSplitSponsors_(ev.sponsors);
@@ -304,9 +324,28 @@ function evaluateEventQa_(ev, ctx, checkDocs) {
   if (dupSlugs.length > 0) {
     add('FAIL', 'slug', 'Duplicate URL slug "' + ev.slug + '" shared with Config row(s): ' + dupSlugs.join(', ') + '.');
   }
+  if (ev.configSlug && typeof isValidEventSlug_ === 'function' && !isValidEventSlug_(ev.configSlug)) {
+    add('FAIL', 'slug', 'Slug "' + ev.configSlug + '" has invalid characters. Use only lowercase letters, numbers, and hyphens.');
+  } else if (ev.configSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(String(ev.configSlug))) {
+    add('FAIL', 'slug', 'Slug "' + ev.configSlug + '" has invalid characters. Use only lowercase letters, numbers, and hyphens.');
+  }
+  var aliasEntries = (typeof parseLegacyAliases_ === 'function') ? parseLegacyAliases_(ev.legacyAliases) : String(ev.legacyAliases || '').split(',').map(function(x) { return String(x || '').trim(); }).filter(Boolean);
+  for (var ai = 0; ai < aliasEntries.length; ai++) {
+    var aliasKey = String(aliasEntries[ai] || '').trim().toLowerCase();
+    var aliasOwners = (ctx.slugOwners[aliasKey] || []).filter(function(r) { return r !== ev.row; });
+    if (aliasOwners.length > 0) {
+      add('FAIL', 'slug', 'Legacy alias "' + aliasEntries[ai] + '" overlaps Config row(s): ' + aliasOwners.join(', ') + '.');
+    }
+  }
   var slugTypos = detectSlugTypos_(ev.eventName, ev.displayName);
   for (var st = 0; st < slugTypos.length; st++) {
     add('WARN', 'slug', 'Possible slug typo in Col A ("' + ev.slug + '"): ' + slugTypos[st] + ' (do not rename if TinyURLs were already shared).');
+  }
+  if (slugTypos.length) {
+    var suggested = suggestCleanSlugFromTypo_(ev.eventName, ev.displayName, slugTypos);
+    if (suggested && suggested !== String(ev.configSlug || '').toLowerCase()) {
+      add('WARN', 'slug', 'Add a clean Slug "' + suggested + '" and move the old name "' + ev.eventName + '" into Legacy Aliases so shared TinyURLs keep working.');
+    }
   }
 
   // -----------------------------------------------------------------------
@@ -685,6 +724,17 @@ function extractCapacityNumbers_(text) {
   return nums;
 }
 
+function suggestCleanSlugFromTypo_(eventName, displayName, slugTypos) {
+  var name = String(eventName || '');
+  var typos = slugTypos || detectSlugTypos_(eventName, displayName);
+  for (var i = 0; i < typos.length; i++) {
+    var m = String(typos[i] || '').match(/"([^"]+)" looks like a typo for "([^"]+)"/);
+    if (m) name = name.replace(new RegExp(m[1], 'ig'), m[2]);
+  }
+  if (typeof generateEventSlug_ === 'function') return generateEventSlug_(name);
+  return String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 function detectSlugTypos_(eventName, displayName) {
   var issues = [];
   var tokens = String(eventName || '').toLowerCase().split(/[^a-z0-9]+/).filter(function(t) { return t.length >= 5; });
@@ -795,6 +845,7 @@ if (typeof module !== 'undefined' && module.exports) {
     qaCitiesAreSame_: qaCitiesAreSame_,
     isQaAffixExtension_: isQaAffixExtension_,
     detectSlugTypos_: detectSlugTypos_,
+    suggestCleanSlugFromTypo_: suggestCleanSlugFromTypo_,
     evaluateEventQa_: evaluateEventQa_
   };
 }

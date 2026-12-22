@@ -132,7 +132,7 @@ function seqBrandsLine_(ev) {
 
 /** The event's tinyurl.com/sk-... link (falls back to the landing page). */
 function seqRsvpLink_(ev) {
-  var slug = String(ev.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var slug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(ev) : String(ev.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
   var longUrl = (CONFIG.WEB_APP_URL || getWebAppUrl()) + '?view=landing&event=' + slug;
   try { return getShortenedUrl_(longUrl, 'sk-' + slug) || longUrl; } catch (e) { return longUrl; }
 }

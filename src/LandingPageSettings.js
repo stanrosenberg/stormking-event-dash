@@ -151,7 +151,10 @@ function getLandingPageSettings_(event) {
     publishToWebsite:    !!event.publishToWebsite,
     websiteBlurb:        event.websiteBlurb || '',
     websiteLink:         event.websiteLink || '',
-    websiteFeedUrl:      (typeof getWebsiteFeedUrl === 'function') ? getWebsiteFeedUrl() : ''
+    websiteFeedUrl:      (typeof getWebsiteFeedUrl === 'function') ? getWebsiteFeedUrl() : '',
+    slug:                event.slug || '',
+    legacyAliases:       event.legacyAliases || '',
+    canonicalSlug:       (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : (event.canonicalSlug || '')
   };
 }
 
@@ -212,6 +215,41 @@ function saveLandingPageBasics(eventRow, fields) {
     if (has('publishToWebsite')) { sheet.getRange(eventRow, LP_COL_PUBLISH).setValue(fields.publishToWebsite ? 'Yes' : ''); saved.push('website'); webChanged = true; }
     if (has('websiteBlurb')) { sheet.getRange(eventRow, LP_COL_WEB_BLURB).setValue(str('websiteBlurb')); saved.push('website blurb'); webChanged = true; }
     if (has('websiteLink')) { sheet.getRange(eventRow, LP_COL_WEB_LINK).setValue(str('websiteLink')); saved.push('website link'); webChanged = true; }
+
+    if ((has('slug') || has('legacyAliases') || has('eventName')) && typeof ensureEventSlugColumns_ === 'function') {
+      var currentName = String(sheet.getRange(eventRow, 1).getValue() || '').trim();
+      var cells = readEventSlugCells_(sheet, eventRow);
+      var nextName = has('eventName') ? str('eventName') : currentName;
+      var rawSlug = has('slug') ? str('slug') : cells.slug;
+      if (has('slug') && rawSlug && /[^a-z0-9-]/.test(rawSlug)) {
+        return { success: false, error: 'Slug can only use lowercase letters, numbers, and hyphens.', saved: saved };
+      }
+      var nextSlug = rawSlug;
+      if (nextSlug && typeof normalizeEventSlug_ === 'function') nextSlug = normalizeEventSlug_(nextSlug);
+      if (nextSlug && typeof isValidEventSlug_ === 'function' && !isValidEventSlug_(nextSlug)) {
+        return { success: false, error: 'Slug can only use lowercase letters, numbers, and hyphens.', saved: saved };
+      }
+      var nextAliases = has('legacyAliases') ? str('legacyAliases') : cells.aliases;
+      if (typeof preserveLegacyAliasesOnChange_ === 'function') {
+        nextAliases = preserveLegacyAliasesOnChange_({
+          oldSlug: cells.slug || ((typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_({ eventName: currentName, slug: cells.slug }) : ''),
+          newSlug: nextSlug,
+          oldName: currentName,
+          newName: nextName,
+          aliases: nextAliases
+        });
+      }
+      if (typeof findSlugCollision_ === 'function' && typeof getEventsFromConfig_lite_ === 'function') {
+        var clash = findSlugCollision_(getEventsFromConfig_lite_(), nextSlug, nextAliases, eventRow);
+        if (clash) return { success: false, error: 'That slug or alias is already used by "' + clash.eventName + '".', saved: saved };
+      }
+      if (has('eventName') && nextName && nextName !== currentName) {
+        sheet.getRange(eventRow, 1).setValue(nextName);
+        saved.push('event name');
+      }
+      writeEventSlugCells_(sheet, eventRow, nextSlug, nextAliases);
+      saved.push('slug');
+    }
 
     // Times: write M/N, then move the calendar event to match.
     if (has('startTime') || has('endTime')) {
@@ -319,7 +357,7 @@ function setLpShortAlias(eventRow, variant, alias) {
   var token = String(props.getProperty('TINYURL_API_TOKEN') || '').trim();
   if (!token) return { success: false, error: 'The TinyURL account isn\'t connected (TINYURL_API_TOKEN).' };
   var v = (variant === 'b') ? 'b' : 'a';
-  var slug = String(event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var slug = (typeof canonicalEventSlug_ === 'function') ? canonicalEventSlug_(event) : String(event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
   var longUrl = (CONFIG.WEB_APP_URL || '') + '?view=landing&event=' + slug + (v === 'b' ? '&v=b' : '');
   var resp = UrlFetchApp.fetch('https://api.tinyurl.com/create', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,

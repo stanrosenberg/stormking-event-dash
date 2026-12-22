@@ -40,6 +40,10 @@
 var _DASH_API_OK = false;  // true only inside an API call whose key checked out
 
 function doPost(e) {
+  if (typeof routePublicPost_ === 'function') {
+    var publicOut = routePublicPost_(e);
+    if (publicOut) return publicOut;
+  }
   var out;
   try {
     var body = {};
@@ -94,6 +98,10 @@ function dashApiFindEvent_(q) {
   var s = String(q || '').trim().toLowerCase();
   if (!s) throw new Error('Say which event (its id, name or title).');
   var events = eventsLiteCached_();
+  if (typeof resolveEventFromList_ === 'function') {
+    var resolved = resolveEventFromList_(events, q);
+    if (resolved && resolved.event) return resolved.event;
+  }
   var norm = function (x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]/g, ''); };
   var hit = events.filter(function (ev) {
     return checkinSlug_(ev.eventName) === s || String(ev.eventName).toLowerCase() === s || String(ev.externalEventName || '').toLowerCase() === s;

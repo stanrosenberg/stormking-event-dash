@@ -1369,7 +1369,7 @@ function cardMoreMenu(ev, past, skip) {
   return '<details class="c-more"><summary class="btn-line" role="button">More</summary><div class="c-menu">' + cardActionItems(ev, past, skip).join('') + '</div></details>';
 }
 function cardActionItems(ev, past, skip) {
-  var baseUrl = getBaseUrl(), slug = ev.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-'), items = [];
+  var baseUrl = getBaseUrl(), slug = (ev.canonicalSlug || ev.slug || ev.eventName.toLowerCase().replace(/[^a-z0-9]/g, '-')), items = [];
   var a = function(href, label) { items.push('<a href="' + href + '" target="_blank" rel="noopener">' + label + '</a>'); };
   var b = function(fn, label) { items.push('<button type="button" onclick="' + fn + '">' + label + '</button>'); };
   if (ev.lpDocIdA) {
@@ -1832,6 +1832,7 @@ function getEditBaseUrl() { return _internalUrl || _baseUrl; }
 // ════════════════════════════════════════════
 
 var _addEventDefaults = {};
+var _slugManuallyEdited = false;
 var _wizardPresets = [];
 var _wizardClones = [];
 
@@ -1937,6 +1938,11 @@ function renderAddEventForm(types, groups) {
       '<div class="field-hint">Auto-generated — edit to override</div>' +
     '</div>' +
     '<div class="field-group">' +
+      '<label class="field-label">URL slug</label>' +
+      '<input class="field-input" id="ae-slug" placeholder="shoptalk-welcome-party">' +
+      '<div class="field-hint">Public link key. Lowercase letters, numbers, and hyphens. Auto-filled from the event name; edit before saving if you want a cleaner URL.</div>' +
+    '</div>' +
+    '<div class="field-group">' +
       '<label class="field-label">External Event Name</label>' +
       '<input class="field-input" id="ae-external-name" placeholder="e.g. Storm King Exec Network Private Dinner">' +
       '<div class="field-hint">Shown to guests on the RSVP page. Leave blank to use Event Name.</div>' +
@@ -1997,6 +2003,14 @@ function renderAddEventForm(types, groups) {
     '</div>';
 
   document.getElementById('addEventFormBody').innerHTML = html;
+  _slugManuallyEdited = false;
+  var nameElNow = document.getElementById('ae-name');
+  if (nameElNow) nameElNow.addEventListener('input', function() { _nameManuallyEdited = true; autoGenerateEventSlug(); });
+  var slugElNow = document.getElementById('ae-slug');
+  if (slugElNow) slugElNow.addEventListener('input', function() { _slugManuallyEdited = true; });
+  var extElNow = document.getElementById('ae-external-name');
+  if (extElNow) extElNow.addEventListener('input', function() { autoGenerateEventSlug(); });
+  autoGenerateEventSlug();
 }
 
 function onWizardStartChange() {
@@ -2119,6 +2133,20 @@ function autoGenerateEventName() {
   if (type) parts.push(type);
 
   document.getElementById('ae-name').value = parts.join(' ');
+  autoGenerateEventSlug();
+}
+
+function slugifyEventName(name) {
+  return String(name || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/-{2,}/g, '-');
+}
+
+function autoGenerateEventSlug() {
+  if (_slugManuallyEdited) return;
+  var slugEl = document.getElementById('ae-slug');
+  if (!slugEl) return;
+  var display = ((document.getElementById('ae-external-name') || {}).value || '').trim();
+  var name = ((document.getElementById('ae-name') || {}).value || '').trim();
+  slugEl.value = slugifyEventName(display || name);
 }
 
 function setEventMode(mode) {
@@ -2151,6 +2179,7 @@ function setEventMode(mode) {
 
   // Re-generate event name with updated mode
   _nameManuallyEdited = false;
+  _slugManuallyEdited = false;
   autoGenerateEventName();
 }
 
@@ -2160,7 +2189,15 @@ document.addEventListener('DOMContentLoaded', function() {
   setTimeout(function() {
     var nameEl = document.getElementById('ae-name');
     if (nameEl) {
-      nameEl.addEventListener('input', function() { _nameManuallyEdited = true; });
+      nameEl.addEventListener('input', function() { _nameManuallyEdited = true; autoGenerateEventSlug(); });
+    }
+    var slugEl = document.getElementById('ae-slug');
+    if (slugEl) {
+      slugEl.addEventListener('input', function() { _slugManuallyEdited = true; });
+    }
+    var extEl = document.getElementById('ae-external-name');
+    if (extEl) {
+      extEl.addEventListener('input', function() { autoGenerateEventSlug(); });
     }
   }, 1000);
 });
@@ -2189,8 +2226,17 @@ function submitAddEvent() {
   var sponsorNamesArr = _getSponsorListFromInputs();
   var sponsorsForStorage = sponsorNamesArr.join(', ');
 
+  var slugVal = ((document.getElementById('ae-slug') || {}).value || '').trim() || slugifyEventName(document.getElementById('ae-external-name').value.trim() || name);
+  if (slugVal && /[^a-z0-9-]/.test(slugVal)) {
+    btn.disabled = false;
+    btn.textContent = 'Create Event';
+    showToast('URL slug can only use lowercase letters, numbers, and hyphens');
+    return;
+  }
+
   var eventData = {
     eventName: name,
+    slug: slugVal,
     eventType: document.getElementById('ae-type').value,
     eventTopic: document.getElementById('ae-topic').value.trim(),
     sponsors: sponsorsForStorage,
@@ -2552,7 +2598,7 @@ function renderRsvpConfig(eventRow, eventName, eventTopic) {
   var html = '';
 
   // ── CV73 Card: Landing page (quick controls; full editor one click away) ──
-  var lpEditorUrl = (getEditBaseUrl() || '') + '?view=landingeditor&event=' + String(ev ? ev.eventName : '').toLowerCase().replace(/[^a-z0-9]/g, '-');
+  var lpEditorUrl = (getEditBaseUrl() || '') + '?view=landingeditor&event=' + encodeURIComponent((ev && (ev.canonicalSlug || ev.slug)) || String(ev ? ev.eventName : '').toLowerCase().replace(/[^a-z0-9]/g, '-'));
   var regNow = (ev && ev.registrationStatus) || 'open';
   html += '<div class="setup-card">' +
     '<div class="setup-card-header">' +
