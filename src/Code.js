@@ -1,4 +1,5 @@
 /**
+ * CV99: HMAC-signed Admin API (AdminApi.gs) so dash.stormkingconsulting.co can POST allowlisted staff actions. Signature, timestamp, nonce, and actor travel in the JSON body because Apps Script web apps cannot read request headers. ADMIN_ACTOR_EMAIL_ attributes RSVP decisions and Slack logs to the signed-in teammate.
  * CV98: Privacy-safe Confirmed Brands Attending feed per event. ?api=event exposes showConfirmedBrands and confirmedBrands (brand names only). ?api=events stays sheet-only and never opens RSVP spreadsheets. Header-matched Event Content column showConfirmedBrands defaults to on when blank.
  * CV97: Cover picker, guest-list triage, archived events, hide-venue-until-confirmed, and per-event theme overrides. Public ?api=event / ?api=events expose theme, archived, and redacted venue fields. Header-matched Event Content / Config columns are created on write.
  * CV96: Public URL slugs are independent of Config Column A. Header-matched Slug and Legacy Aliases columns resolve ?event= / ?preview= / RSVP keys (Slug, then aliases, then Column A). The Event Wizard and Page basics can edit the slug and keep old keys as aliases. Read-only JSON: ?api=events, ?api=event, and POST api=rsvp for an external front-end.
@@ -38,7 +39,7 @@
 
 // Version stamp -- helps verify the deployed version matches the editor version.
 // Increment this every time you deploy a new version.
-var CODE_VERSION = 97;
+var CODE_VERSION = 99;
 
 // Re-seed the Slack webhook into Script Properties. The live value is already
 // stored there; this is only for re-setting it. The URL is a secret and must not

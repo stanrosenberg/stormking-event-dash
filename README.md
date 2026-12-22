@@ -31,3 +31,20 @@ Point each existing deployment at the new version. Do not add a third deployment
 ## Web app access
 
 `src/appsscript.json` keeps `"access": "ANYONE_ANONYMOUS"` so the public RSVP form and landing pages stay reachable outside the Storm King Consulting domain. Leave that setting in place. The internal dashboard stays limited to the domain through its own deployment (Anyone within Storm King Consulting), not by changing the manifest.
+
+## Admin API for dash.stormkingconsulting.co
+
+The Netlify front-end calls the existing public `/exec` URL with a JSON POST. Apps Script cannot read request headers, so the HMAC travels in the body:
+
+```json
+{ "api": "admin", "action": "getDashboardData", "args": [], "actor": "stan@stormkingconsulting.co", "ts": 0, "nonce": "uuid", "sig": "hex" }
+```
+
+Setup, after `clasp push` and updating both existing deployments to the new version:
+
+1. In the Apps Script editor, run `makeAdminApiSecret()` once. Copy `ADMIN_API_SECRET` from the log into the Netlify environment. The helper returns only `saved` / `already set`.
+2. Optional: set Script Property `DASH_ALLOWED_EMAILS` to a comma-separated staff list. The default is Stan, Kristen, Grace, Hannah, Evin, and events@.
+3. Sign each request with HMAC-SHA256 over `ts + "\\n" + nonce + "\\n" + actor.toLowerCase() + "\\n" + action + "\\n" + sha256Hex(JSON.stringify(args || []))`.
+4. Keep `ts` within ±5 minutes and use a fresh UUID nonce. Replayed nonces are rejected for 10 minutes.
+
+`doGet` (`?api=events`, `?api=event`), DashApi, and public RSVP `doPost` stay unchanged.
