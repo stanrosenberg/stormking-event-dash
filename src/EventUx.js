@@ -21,7 +21,8 @@ var EVENT_UX_CONTENT_HEADERS_ = [
   'timelineStops',
   'inTheRoom',
   'galleryImageUrls',
-  'Archived'
+  'Archived',
+  'showConfirmedBrands'
 ];
 
 var EVENT_UX_CONFIG_HEADERS_ = ['Archived'];
@@ -446,6 +447,21 @@ function hideVenueUntilConfirmed_(event, content) {
   return truthyUxFlag_(ev.hideVenueUntilConfirmed) || truthyUxFlag_(c.hideVenueUntilConfirmed);
 }
 
+/** Blank / missing defaults to true so existing events show confirmed brands. */
+function showConfirmedBrands_(event, content) {
+  var ev = event || {};
+  var c = content || {};
+  var raw = (c.showConfirmedBrands !== undefined && c.showConfirmedBrands !== null && c.showConfirmedBrands !== '')
+    ? c.showConfirmedBrands
+    : ev.showConfirmedBrands;
+  if (raw === undefined || raw === null || raw === '') return true;
+  if (raw === true) return true;
+  if (raw === false) return false;
+  var s = String(raw).trim().toLowerCase();
+  if (s === 'no' || s === 'n' || s === 'false' || s === '0' || s === 'off') return false;
+  return true;
+}
+
 function publicVenueArea_(event, landing) {
   var city = String((event && event.city) || (landing && landing.city) || '').trim();
   if (city) return city;
@@ -484,7 +500,8 @@ function uxFieldsFromContent_(content) {
     timelineStops: String(c.timelineStops || '').trim(),
     inTheRoom: String(c.inTheRoom || '').trim(),
     galleryImageUrls: String(c.galleryImageUrls || '').trim(),
-    archived: eventIsArchived_({}, c)
+    archived: eventIsArchived_({}, c),
+    showConfirmedBrands: showConfirmedBrands_({}, c)
   };
 }
 
@@ -505,6 +522,7 @@ function mergeUxFieldsIntoContent_(content, fields) {
   if (f.inTheRoom !== undefined) next.inTheRoom = String(f.inTheRoom || '').trim();
   if (f.galleryImageUrls !== undefined) next.galleryImageUrls = parseGalleryImageUrls_(f.galleryImageUrls).join('\n');
   if (f.archived !== undefined) next.Archived = truthyUxFlag_(f.archived) ? 'Yes' : '';
+  if (f.showConfirmedBrands !== undefined) next.showConfirmedBrands = showConfirmedBrands_({}, { showConfirmedBrands: f.showConfirmedBrands });
   return next;
 }
 
@@ -524,6 +542,8 @@ function overlayEventContentColumns_(content, headers, row) {
       next.rsvpMode = normalizeRsvpMode_(raw);
     } else if (header === 'themePreset') {
       next.themePreset = normalizeThemePreset_(raw);
+    } else if (header === 'showConfirmedBrands') {
+      next.showConfirmedBrands = showConfirmedBrands_({}, { showConfirmedBrands: raw });
     } else {
       next[header] = String(raw).trim();
     }
@@ -547,7 +567,8 @@ function eventContentUxColumnValues_(content) {
     timelineStops: c.timelineStops,
     inTheRoom: c.inTheRoom,
     galleryImageUrls: c.galleryImageUrls,
-    Archived: c.archived ? 'Yes' : ''
+    Archived: c.archived ? 'Yes' : '',
+    showConfirmedBrands: c.showConfirmedBrands ? '' : 'No'
   };
 }
 
@@ -988,6 +1009,7 @@ function eventUxPublicFields_(event, content) {
     isPast: false,
     hideVenueUntilConfirmed: hideVenueUntilConfirmed_(ev, c),
     rsvpMode: normalizeRsvpMode_(c.rsvpMode || ev.rsvpMode),
+    showConfirmedBrands: showConfirmedBrands_(ev, c),
     theme: theme,
     heroImageUrl: publicHeroImageUrl_(ev, c),
     highlights: parseHighlights_(c)
@@ -1023,6 +1045,7 @@ if (typeof module !== 'undefined' && module.exports) {
     parseHighlights_: parseHighlights_,
     isPublicHttpUrl_: isPublicHttpUrl_,
     hideVenueUntilConfirmed_: hideVenueUntilConfirmed_,
+    showConfirmedBrands_: showConfirmedBrands_,
     redactPublicVenue_: redactPublicVenue_,
     uxFieldsFromContent_: uxFieldsFromContent_,
     mergeUxFieldsIntoContent_: mergeUxFieldsIntoContent_,

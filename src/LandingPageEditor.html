@@ -848,6 +848,10 @@
         <div class="lpe-help">Public pages and the events API show city or area only. The dashboard and confirmation keep the full venue.</div>
       </div>
       <div class="lpe-field">
+        <label class="lpe-check"><input type="checkbox" id="lpe-show-confirmed-brands" onchange="markFieldDirty(this); scheduleLivePreview()" checked> Show confirmed brands on public page</label>
+        <div class="lpe-help">Shows a Confirmed Brands Attending strip of company names only. Guest names, emails, and titles never appear. Uncheck for stealth or confidential events.</div>
+      </div>
+      <div class="lpe-field">
         <label class="lpe-field-label" for="lpe-perk-chips">Perk chips</label>
         <textarea class="lpe-textarea" id="lpe-perk-chips" style="min-height:70px" placeholder="Private Poolside Cabana, Craft Cocktails &amp; Bites, Curated Brand Leaders, Drop-In Between Sessions" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
         <div class="lpe-help">Optional. Comma- or line-separated short perks. Leave blank to hide.</div>
@@ -2659,8 +2663,13 @@
       setVal('lpe-gallery-urls', ux.galleryImageUrls || '');
       var hide = document.getElementById('lpe-hide-venue');
       if (hide && hide.dataset.dirty !== '1') hide.checked = !!ux.hideVenueUntilConfirmed;
+      var showBrands = document.getElementById('lpe-show-confirmed-brands');
+      if (showBrands && showBrands.dataset.dirty !== '1') {
+        showBrands.checked = ux.showConfirmedBrands !== false && d.showConfirmedBrands !== false;
+      }
       refreshSocialPreview();
       refreshLiveThemePreview();
+      paintLivePreview();
     }
 
     function onThemePresetChange() {
@@ -2719,6 +2728,7 @@
         ctaLabel: ((document.getElementById('lpe-cta-label') || {}).value || '').trim(),
         vibeNote: ((document.getElementById('lpe-vibe-note') || {}).value || '').trim(),
         hideVenueUntilConfirmed: !!(document.getElementById('lpe-hide-venue') || {}).checked,
+        showConfirmedBrands: !!(document.getElementById('lpe-show-confirmed-brands') || {}).checked,
         perkChips: ((document.getElementById('lpe-perk-chips') || {}).value || '').trim(),
         timelineStops: ((document.getElementById('lpe-timeline') || {}).value || '').trim(),
         inTheRoom: ((document.getElementById('lpe-in-the-room') || {}).value || '').trim(),
@@ -2955,9 +2965,25 @@
         (credit.length ? '<p class="lp-meta">' + esc(credit.join(' · ')) + '</p>' : '') +
         '<div class="lp-about">' + esc(about || 'About copy shows here as you type.') + '</div>' +
         sponsorBlocks +
+        previewConfirmedBrandsHtml_() +
         '<div class="lp-cta" style="background:' + escAttr(accent) + '">' + esc(cta) + '</div>' +
         '<p class="lp-meta" style="margin-top:8px">' + esc(vibe) + '</p>' +
         previewHighlightsHtml_();
+    }
+
+    function previewConfirmedBrandsHtml_() {
+      var on = !!(document.getElementById('lpe-show-confirmed-brands') || {}).checked;
+      if (!on) return '';
+      var d = STATE.data || {};
+      var names = Array.isArray(d.confirmedBrands) ? d.confirmedBrands.filter(function(n) {
+        return typeof n === 'string' && n && n.indexOf('@') === -1;
+      }) : [];
+      if (!names.length) return '';
+      return '<div style="margin-top:12px"><p class="lp-meta" style="letter-spacing:.08em;text-transform:uppercase;font-weight:800">Confirmed Brands Attending</p>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' +
+        names.map(function(n) {
+          return '<span style="display:inline-block;padding:4px 10px;border-radius:999px;background:#fff;border:1px solid #DCE2D3;font-size:13px">' + esc(n) + '</span>';
+        }).join('') + '</div></div>';
     }
 
     function previewHighlightsHtml_() {

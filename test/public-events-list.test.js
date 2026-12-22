@@ -32,6 +32,8 @@ global.landingDataCached_ = boom('landingDataCached_');
 global.getLandingData_ = boom('getLandingData_');
 global.readLandingDocContent_ = boom('readLandingDocContent_');
 global.getEventContent_ = boom('getEventContent_');
+global.getConfirmedBrandsForEvent_ = boom('getConfirmedBrandsForEvent_');
+global.openResponseSheet_ = boom('openResponseSheet_');
 global.DriveApp = {
   getFileById: boom('DriveApp.getFileById'),
   getFolderById: boom('DriveApp.getFolderById')

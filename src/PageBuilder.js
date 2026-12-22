@@ -605,6 +605,7 @@ function createEventWithWizard(eventData) {
     mergeUxFieldsIntoContent_(draft, {
       heroImageUrl: eventData.heroImageUrl || '',
       hideVenueUntilConfirmed: eventData.hideVenueUntilConfirmed,
+      showConfirmedBrands: eventData.showConfirmedBrands,
       rsvpMode: eventData.rsvpMode,
       themePreset: eventData.themePreset,
       accentColor: eventData.accentColor,

@@ -1,4 +1,5 @@
 /**
+ * CV98: Privacy-safe Confirmed Brands Attending feed per event. ?api=event exposes showConfirmedBrands and confirmedBrands (brand names only). ?api=events stays sheet-only and never opens RSVP spreadsheets. Header-matched Event Content column showConfirmedBrands defaults to on when blank.
  * CV97: Cover picker, guest-list triage, archived events, hide-venue-until-confirmed, and per-event theme overrides. Public ?api=event / ?api=events expose theme, archived, and redacted venue fields. Header-matched Event Content / Config columns are created on write.
  * CV96: Public URL slugs are independent of Config Column A. Header-matched Slug and Legacy Aliases columns resolve ?event= / ?preview= / RSVP keys (Slug, then aliases, then Column A). The Event Wizard and Page basics can edit the slug and keep old keys as aliases. Read-only JSON: ?api=events, ?api=event, and POST api=rsvp for an external front-end.
  * CV95 (Stan, 2026-12-17): Member-led (Config Col Y) can hide sponsors on any event type; the "Member-led roundtable" label only shows on roundtables (LandingPage.html, WebsiteFeed.gs). refreshLandingPages() (MultiDay.gs) rebuilds landing pages after a direct sheet edit.
@@ -6598,6 +6599,9 @@ function getLandingData_(event, variant) {
   payload.vibeNote = (ux.theme && ux.theme.vibeNote) || content.vibeNote || '';
   payload.hideVenueUntilConfirmed = !!ux.hideVenueUntilConfirmed;
   payload.rsvpMode = ux.rsvpMode || 'open';
+  payload.showConfirmedBrands = (typeof showConfirmedBrands_ === 'function')
+    ? showConfirmedBrands_(event, content)
+    : (ux.showConfirmedBrands !== false);
   payload.archived = !!ux.archived || !!event.archived;
   payload.heroImageUrl = ux.heroImageUrl || payload.venueImageUrl || '';
   payload.highlights = ux.highlights || ((typeof parseHighlights_ === 'function') ? parseHighlights_(content) : {
@@ -6608,6 +6612,11 @@ function getLandingData_(event, variant) {
   if (payload.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {
     redactPublicVenue_(payload, event, content);
   }
+  var brandFields = (typeof landingConfirmedBrandsFields_ === 'function')
+    ? landingConfirmedBrandsFields_(event, content)
+    : { showConfirmedBrands: payload.showConfirmedBrands !== false, confirmedBrands: [] };
+  payload.showConfirmedBrands = !!brandFields.showConfirmedBrands;
+  payload.confirmedBrands = brandFields.confirmedBrands || [];
   return payload;
 }
 
@@ -6726,7 +6735,9 @@ function getLandingEditorData_(event, variant) {
     timeDisplay:          (event.startTime ? formatTimeForDisplay_(event.startTime) : '') +
                           (event.endTime ? ' \u2013 ' + formatTimeForDisplay_(event.endTime) : ''),
     settings:             (typeof getLandingPageSettings_ === 'function') ? getLandingPageSettings_(event) : null,
-    ux:                   (typeof getEventUxEditorData === 'function') ? getEventUxEditorData(event.row) : null
+    ux:                   (typeof getEventUxEditorData === 'function') ? getEventUxEditorData(event.row) : null,
+    showConfirmedBrands:  (typeof showConfirmedBrands_ === 'function') ? showConfirmedBrands_(event, content) : true,
+    confirmedBrands:      (typeof getConfirmedBrandsForEvent_ === 'function') ? getConfirmedBrandsForEvent_(event, content) : []
   };
 }
 
