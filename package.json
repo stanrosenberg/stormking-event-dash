@@ -2,6 +2,6 @@
   "name": "stormking-event-dash",
   "private": true,
   "scripts": {
-    "test": "bash -c 'fail=0; for f in src/*.js; do node --check \"$f\" || fail=1; done; exit $fail' && node test/html-sanity.js && node test/page-builder.test.js && node test/event-slugs.test.js"
+    "test": "bash -c 'fail=0; for f in src/*.js; do node --check \"$f\" || fail=1; done; exit $fail' && node test/html-sanity.js && node test/page-builder.test.js && node test/event-slugs.test.js && node test/public-events-list.test.js"
   }
 }

@@ -34,6 +34,7 @@ function perfGen_() {
 /** Call after any change to the Config sheet or a landing page. */
 function bustEventsCache_() {
   _perfEventsMemo = null;
+  try { _publicEventsListMemo = null; } catch (e0) {}
   try { CacheService.getScriptCache().put('perfGen', String(Date.now()) + Math.floor(Math.random() * 1000), 21600); } catch (e) {}
 }
 
