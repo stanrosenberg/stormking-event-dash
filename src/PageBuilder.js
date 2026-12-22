@@ -124,6 +124,101 @@ function buildPresetLandingDraft_(presetId, eventFields, token) {
   return draft;
 }
 
+var SPONSOR_PLACEHOLDER_RE_ = /^(tbd|tba|tbc|none|n\/?a|pending|-+|—|storm king|storm king consulting|storm king exec network|sken)$/i;
+
+/** Real sponsor names only. Empty, "None", "TBD", and a bare "Storm King" are not sponsors. */
+function realSponsorNames_(raw) {
+  if (raw === null || raw === undefined) return [];
+  var parts = String(raw).split(/\s*[,|]\s*|\s+&\s+/);
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var name = String(parts[i] || '').trim();
+    if (!name || SPONSOR_PLACEHOLDER_RE_.test(name)) continue;
+    out.push(name);
+  }
+  return out;
+}
+
+function eventHasSponsors_(raw) {
+  return realSponsorNames_(raw).length > 0;
+}
+
+function displaySponsorJoin_(raw) {
+  var names = realSponsorNames_(raw);
+  if (!names.length) return '';
+  return names.join(' & ');
+}
+
+/** A named member-host. "Storm King" alone is the network, not a co-host credit. */
+function namedHost_(host) {
+  var h = String(host || '').trim();
+  if (!h || SPONSOR_PLACEHOLDER_RE_.test(h)) return '';
+  return h;
+}
+
+/**
+ * Public credit line. No sponsor and no named host returns '' so the page
+ * omits the line instead of printing "Sponsored by TBD" or "Hosted by Storm King &".
+ */
+function hostSponsorCredit_(event) {
+  var host = namedHost_(event && event.host);
+  var sponsor = displaySponsorJoin_(event && event.sponsors);
+  if (host && sponsor) return 'Sponsored by ' + sponsor + ' and Co-hosted by ' + host;
+  if (host) return 'Hosted by ' + host;
+  if (sponsor) return 'Sponsored by ' + sponsor;
+  return '';
+}
+
+function lpCreditClauses_(event) {
+  var host = namedHost_(event && event.host);
+  var sponsor = displaySponsorJoin_(event && event.sponsors);
+  var moderator = String(event && event.moderator || '').trim();
+  var parts = [];
+  if (sponsor) parts.push('Sponsored by ' + sponsor);
+  if (host) parts.push((sponsor ? 'Co-hosted by ' : 'Hosted by ') + host);
+  if (moderator) parts.push('Moderated by ' + moderator);
+  return cleanCreditLine_(parts.join(' · '));
+}
+
+/** Drop a broken or placeholder credit ("Presented by", "Hosted by Storm King &"). */
+function cleanCreditLine_(line) {
+  var s = String(line || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+  s = s.replace(/(?:\s*[&·|]\s*)+$/g, '').trim();
+  if (/^(sponsored by|presented by|hosted by|co-hosted by)(\s*[:\-]\s*)?(\s+(tbd|tba|none|n\/a|storm king))?\s*$/i.test(s)) return '';
+  if (/^hosted by storm king(\s+consulting)?$/i.test(s)) return '';
+  if (/^(sponsored by|presented by|hosted by|co-hosted by)\s+(&|and)?\s*$/i.test(s)) return '';
+  return s;
+}
+
+/**
+ * Pre-flight sponsor check. Intentionally sponsorless events pass.
+ * Returns mismatch strings (empty when the brief is fine).
+ */
+function sponsorSetupMismatches_(sponsors, title, briefingText) {
+  var names = realSponsorNames_(sponsors);
+  if (!names.length) return [];
+  var haystack = (String(title || '') + ' ' + String(briefingText || '')).toLowerCase();
+  var found = false;
+  for (var i = 0; i < names.length; i++) {
+    var tok = names[i].toLowerCase();
+    if (tok.length >= 2 && haystack.indexOf(tok) !== -1) { found = true; break; }
+  }
+  if (found) return [];
+  return ['Briefing does not mention event sponsor(s): ' + names.join(', ') + '.'];
+}
+
+/**
+ * True when the public landing render still has to open the Google Doc.
+ * Structured Event Content (and a saved variant B) stays off DriveApp.
+ */
+function landingReadsDriveDoc_(content, variant) {
+  variant = (variant === 'b') ? 'b' : 'a';
+  if (!landingUsesStructured_(content)) return true;
+  if (variant === 'b' && !(content && content.landingB)) return true;
+  return false;
+}
+
 function landingUsesStructured_(content) {
   return !!(content && String(content._lpSource || '').toLowerCase() === 'structured');
 }
@@ -625,6 +720,15 @@ if (typeof module !== 'undefined' && module.exports) {
     listEventFormatPresets_: listEventFormatPresets_,
     getEventFormatPreset_: getEventFormatPreset_,
     buildPresetLandingDraft_: buildPresetLandingDraft_,
+    realSponsorNames_: realSponsorNames_,
+    eventHasSponsors_: eventHasSponsors_,
+    displaySponsorJoin_: displaySponsorJoin_,
+    namedHost_: namedHost_,
+    hostSponsorCredit_: hostSponsorCredit_,
+    lpCreditClauses_: lpCreditClauses_,
+    cleanCreditLine_: cleanCreditLine_,
+    sponsorSetupMismatches_: sponsorSetupMismatches_,
+    landingReadsDriveDoc_: landingReadsDriveDoc_,
     landingUsesStructured_: landingUsesStructured_,
     landingPublishStatus_: landingPublishStatus_,
     landingIsVisible_: landingIsVisible_,

@@ -30,6 +30,10 @@ var QA_DOC_URL_KEYS_ = [
 
 var QA_STOP_SPONSORS_ = {
   'tbd': true,
+  'tba': true,
+  'n/a': true,
+  'na': true,
+  'pending': true,
   'none': true,
   'storm king': true,
   'storm king exec network': true,

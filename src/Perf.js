@@ -56,10 +56,35 @@ function perfUnpack_(v) {
 function perfCacheGet_(key) {
   try { var hit = CacheService.getScriptCache().get(key); return hit ? perfUnpack_(JSON.parse(hit)) : null; } catch (e) { return null; }
 }
+var PERF_CACHE_MAX_CHARS_ = 95000; // CacheService rejects a value at 100 KB
+
+function perfValueFitsCache_(serialized) {
+  return typeof serialized === 'string' && serialized.length > 0 && serialized.length < PERF_CACHE_MAX_CHARS_;
+}
+
+function eventSlugKey_(eventName) {
+  return String(eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-').substring(0, 80);
+}
+
+function eventContentCacheKey_(eventName, gen) {
+  return 'evC_' + String(gen || '') + '_' + eventSlugKey_(eventName);
+}
+
+function rsvpQuestionsCacheKey_(eventName, gen) {
+  return 'evQ_' + String(gen || '') + '_' + eventSlugKey_(eventName);
+}
+
+/** True when a cache key was written under a generation that has since been busted. */
+function cacheKeyStaleForGeneration_(key, gen) {
+  var m = String(key || '').match(/^ev[CQ]_(\d+)_/);
+  if (!m) return false;
+  return m[1] !== String(gen || '');
+}
+
 function perfCachePut_(key, value, ttl) {
   try {
     var s = JSON.stringify(perfPack_(value));
-    if (s.length < 95000) CacheService.getScriptCache().put(key, s, ttl);  // CacheService caps a value at 100 KB
+    if (perfValueFitsCache_(s)) CacheService.getScriptCache().put(key, s, ttl);
   } catch (e) {}
 }
 
@@ -258,4 +283,14 @@ function runQueuedDashboardRefresh(e) {
       });
     } catch (x2) { Logger.log('trigger cleanup: ' + x2.message); }
   }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    perfValueFitsCache_: perfValueFitsCache_,
+    eventContentCacheKey_: eventContentCacheKey_,
+    rsvpQuestionsCacheKey_: rsvpQuestionsCacheKey_,
+    cacheKeyStaleForGeneration_: cacheKeyStaleForGeneration_,
+    PERF_CACHE_MAX_CHARS_: PERF_CACHE_MAX_CHARS_
+  };
 }

@@ -6,6 +6,7 @@
 var assert = require('assert');
 var qa = require('../src/PreLaunchQA.js');
 var pb = require('../src/PageBuilder.js');
+var perf = require('../src/Perf.js');
 
 function findings(result, check) {
   return (result.findings || []).filter(function (f) { return f.check === check; });
@@ -198,5 +199,62 @@ assert.strictEqual(dinner._landingDocUrl_a, undefined);
 var suite = pb.buildPresetLandingDraft_('Suite Night', {}, 'suite-token');
 assert.strictEqual(suite._lpStatus, 'draft');
 assert.ok(/suite night/i.test(suite.aboutEvent));
+
+// --- Sponsor-free events ---
+assert.deepStrictEqual(pb.realSponsorNames_(''), []);
+assert.deepStrictEqual(pb.realSponsorNames_('None'), []);
+assert.deepStrictEqual(pb.realSponsorNames_('TBD'), []);
+assert.deepStrictEqual(pb.realSponsorNames_('Storm King'), []);
+assert.deepStrictEqual(pb.realSponsorNames_('TBD, Acme'), ['Acme']);
+assert.strictEqual(pb.eventHasSponsors_('None'), false);
+assert.strictEqual(pb.eventHasSponsors_('Acme & Focus'), true);
+assert.strictEqual(pb.hostSponsorCredit_({ sponsors: '', host: '' }), '');
+assert.strictEqual(pb.hostSponsorCredit_({ sponsors: 'TBD', host: 'Storm King' }), '');
+assert.strictEqual(pb.hostSponsorCredit_({ sponsors: 'None', host: 'Ada Lovelace' }), 'Hosted by Ada Lovelace');
+assert.strictEqual(pb.hostSponsorCredit_({ sponsors: 'Acme', host: 'Ada Lovelace' }), 'Sponsored by Acme and Co-hosted by Ada Lovelace');
+assert.strictEqual(pb.lpCreditClauses_({ sponsors: '', host: 'Storm King', moderator: '' }), '');
+assert.strictEqual(pb.cleanCreditLine_('Hosted by Storm King & '), '');
+assert.strictEqual(pb.cleanCreditLine_('Presented by '), '');
+assert.strictEqual(pb.cleanCreditLine_('Sponsored by TBD'), '');
+assert.strictEqual(pb.cleanCreditLine_('Hosted by Ada Lovelace'), 'Hosted by Ada Lovelace');
+assert.deepStrictEqual(pb.sponsorSetupMismatches_('', 'Brief', 'Storm King hosts.'), []);
+assert.deepStrictEqual(pb.sponsorSetupMismatches_('None', 'Brief', ''), []);
+assert.deepStrictEqual(pb.sponsorSetupMismatches_('TBD', '3/21 Dinner', 'No partner yet.'), []);
+assert.strictEqual(pb.sponsorSetupMismatches_('Acme', 'Acme dinner', '').length, 0);
+assert.strictEqual(pb.sponsorSetupMismatches_('Acme', 'Untitled', 'no partner named').length, 1);
+
+var sponsorless = qa.evaluateEventQa_(baseEvent({
+  sponsors: '',
+  eventName: 'sk-nyc-dinner',
+  slug: 'sk-nyc-dinner',
+  driveFolderId: 'own-folder'
+}), qaContext({
+  slugOwners: { 'sk-nyc-dinner': [2] },
+  allSponsors: { funnel: 'Funnel' },
+  allCities: { 'new york': 'New York', boston: 'Boston' },
+  eventContentMap: {
+    'sk-nyc-dinner': { content: { aboutEvent: 'Storm King is hosting this dinner in New York.' }, lastUpdated: null }
+  }
+}), false);
+assert.strictEqual(findings(sponsorless, 'leftover_copy').length, 0, JSON.stringify(sponsorless.findings));
+
+var presetBare = pb.buildPresetLandingDraft_('Dinner', { sponsors: '', eventType: 'Dinner' }, 'tok');
+assert.strictEqual(pb.eventHasSponsors_(presetBare.aboutSponsor || ''), false);
+assert.ok(!/sponsored by|presented by/i.test(presetBare.aboutEvent));
+
+// --- Cache keys and invalidation ---
+assert.strictEqual(perf.perfValueFitsCache_('x'.repeat(100)), true);
+assert.strictEqual(perf.perfValueFitsCache_('x'.repeat(perf.PERF_CACHE_MAX_CHARS_)), false);
+assert.strictEqual(perf.perfValueFitsCache_(''), false);
+var keyA = perf.eventContentCacheKey_('NYC Dinner', '111');
+var keyB = perf.eventContentCacheKey_('NYC Dinner', '222');
+assert.notStrictEqual(keyA, keyB);
+assert.strictEqual(perf.cacheKeyStaleForGeneration_(keyA, '222'), true);
+assert.strictEqual(perf.cacheKeyStaleForGeneration_(keyA, '111'), false);
+assert.notStrictEqual(perf.rsvpQuestionsCacheKey_('NYC Dinner', '111'), perf.rsvpQuestionsCacheKey_('NYC Dinner', '222'));
+assert.strictEqual(pb.landingReadsDriveDoc_({ _lpSource: 'structured', aboutEvent: 'Hi' }, 'a'), false);
+assert.strictEqual(pb.landingReadsDriveDoc_({ aboutEvent: 'Hi' }, 'a'), true);
+assert.strictEqual(pb.landingReadsDriveDoc_({ _lpSource: 'structured' }, 'b'), true);
+assert.strictEqual(pb.landingReadsDriveDoc_({ _lpSource: 'structured', landingB: { aboutEvent: 'B' } }, 'b'), false);
 
 console.log('page-builder tests passed');

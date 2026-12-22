@@ -241,6 +241,9 @@ function teardownSponsorBriefingsColumn() {
  */
 function cleanSponsors_(raw) {
   var s = String(raw === null || raw === undefined ? '' : raw).trim();
+  if (!s) return '';
+  // Drop placeholder tokens (TBD, None, a bare "Storm King") and keep real names.
+  if (typeof realSponsorNames_ === 'function') return realSponsorNames_(s).join(', ');
   if (/^(tbd|tba|tbc|n\/?a|none|pending|-+|—)$/i.test(s)) return '';
   return s;
 }
@@ -972,19 +975,19 @@ function doGetLanding_(e, eventId) {
     );
   }
 
-  // Draft pages stay off the public link. Missing _lpStatus is Published,
-  // so events that are already live keep rendering. ?preview=<token> is the
-  // shareable review link from the editor.
+  // One cached payload per view. Draft gating reads lpStatus off that payload
+  // so a warm landing page does not open Event Content or Drive again.
   var landingPreview = (e && e.parameter && e.parameter.preview) || '';
-  var landingContent = null;
-  try { landingContent = getEventContent_(landingEvent.eventName); } catch (gateErr) { landingContent = null; }
-  if (typeof landingIsVisible_ === 'function' && !landingIsVisible_(landingContent, landingPreview)) {
+  var landingData = null;
+  try { landingData = landingDataCached_(landingEvent, landingVariant); } catch (gateErr) { landingData = null; }
+  var gateContent = landingData ? { _lpStatus: landingData.lpStatus, _lpPreviewToken: landingData.lpPreviewToken } : null;
+  if (typeof landingIsVisible_ === 'function' && !landingIsVisible_(gateContent, landingPreview)) {
     return HtmlService.createHtmlOutput(draftLandingGateHtml_());
   }
 
   var landingTpl = HtmlService.createTemplateFromFile('LandingPage');
   try {
-    landingTpl.injectedData = safeJsonStringify_(landingDataCached_(landingEvent, landingVariant));  // CV78: 60-second cache (Perf.gs)
+    landingTpl.injectedData = landingData ? safeJsonStringify_(landingData) : 'null';
   } catch (err) {
     landingTpl.injectedData = 'null';
   }
@@ -2125,6 +2128,34 @@ function getPhotoBase64(fileId) {
  * Used by RSVP and share pages where calendarEid is not needed.
  * Saves ~1s per call by skipping getOrCreateCalendar_().
  */
+/** Map one Config row (0-based values) to the AD–AP landing fields. */
+function lpConfigFromRowValues_(values) {
+  var v = values || [];
+  var splitPipes = function(s) {
+    if (!s) return [];
+    return String(s).split('|').map(function(x) { return String(x || '').trim(); }).filter(function(x) { return x; });
+  };
+  var images = splitPipes(v[29]);
+  var imagesB = splitPipes(v[38]);
+  return {
+    venueImageUrl: images[0] || '',
+    venueImages: images,
+    venueWebsiteUrl: v[30] || '',
+    venueDescription: v[31] || '',
+    hostHeadshotUrl: v[32] || '',
+    hostLinkedinUrl: v[33] || '',
+    sponsorLogoUrls: splitPipes(v[34]),
+    sponsorWebsiteUrls: splitPipes(v[35]),
+    lpDocIdA: v[36] || '',
+    lpDocIdB: v[37] || '',
+    venueImageUrlB: imagesB[0] || '',
+    venueImagesB: imagesB,
+    moderatorName: v[39] || '',
+    moderatorHeadshotUrl: v[40] || '',
+    moderatorLinkedinUrl: v[41] || ''
+  };
+}
+
 function getEventsFromConfig_lite_() {
   var ss = SpreadsheetApp.openById(CONFIG.CONFIG_SHEET_ID);
   var sheet = ss.getSheetByName('Config');
@@ -2176,7 +2207,9 @@ function getEventsFromConfig_lite_() {
       // CV74 website publishing (WebsiteFeed.gs)
       publishToWebsite: /^(yes|y|true|on)$/i.test(String(data[i][48] || '').trim()),  // AW
       websiteBlurb: data[i][49] || '',         // AX
-      websiteLink: data[i][50] || ''           // AY
+      websiteLink: data[i][50] || '',          // AY
+      // Landing columns AD–AP, so getLandingData_ does not open Config again.
+      lpConfig: lpConfigFromRowValues_(data[i])
     });
   }
 
@@ -2897,10 +2930,9 @@ function formatDatePrefix_(dateStr) {
  * helper before rendering into HTML.
  */
 function buildHostSponsorLine_(event) {
+  if (typeof hostSponsorCredit_ === 'function') return hostSponsorCredit_(event);
   var host = (event && event.host) ? String(event.host).trim() : '';
   var sponsorRaw = (event && event.sponsors) ? String(event.sponsors).trim() : '';
-  // CV34: render multi-sponsor lists with Oxford comma + "and" before the last
-  // name. "Opensend, Channable" → "Opensend and Channable"; "A, B, C" → "A, B, and C".
   var sponsor = sponsorRaw ? joinSponsorsForDisplay_(sponsorRaw) : '';
   if (host && sponsor) return 'Sponsored by ' + sponsor + ' and Co-hosted by ' + host;
   if (host) return 'Hosted by ' + host;
@@ -2943,14 +2975,11 @@ function buildHostSponsorLine_(event) {
  * @returns {string}
  */
 function buildLpCreditLine_(event) {
+  if (typeof lpCreditClauses_ === 'function') return lpCreditClauses_(event);
   var host = (event && event.host) ? String(event.host).trim() : '';
   var sponsorRaw = (event && event.sponsors) ? String(event.sponsors).trim() : '';
   var moderator = (event && event.moderator) ? String(event.moderator).trim() : '';
-  // CV34: same multi-sponsor rendering as buildHostSponsorLine_ — Oxford comma
-  // + "and" before the last name so "Opensend, Channable" reads as
-  // "Sponsored by Opensend and Channable".
   var sponsor = sponsorRaw ? joinSponsorsForDisplay_(sponsorRaw) : '';
-
   var parts = [];
   if (sponsor) parts.push('Sponsored by ' + sponsor);
   if (host) parts.push((sponsor ? 'Co-hosted by ' : 'Hosted by ') + host);
@@ -2970,8 +2999,8 @@ function buildLpCreditLine_(event) {
 function buildHostSponsorPromptGuidance_(event) {
   var host = (event && event.host) ? String(event.host).trim() : '';
   var sponsorRaw = (event && event.sponsors) ? String(event.sponsors).trim() : '';
-  var sponsorList = splitSponsors_(sponsorRaw);
-  var sponsorDisplay = joinSponsorsForDisplay_(sponsorRaw); // " & "-joined
+  var sponsorList = (typeof realSponsorNames_ === 'function') ? realSponsorNames_(sponsorRaw) : splitSponsors_(sponsorRaw);
+  var sponsorDisplay = sponsorList.join(' & ');
   var multi = sponsorList.length > 1;
 
   // CV34 (post-second-regen-feedback) host/sponsor model:
@@ -3006,8 +3035,10 @@ function buildHostSponsorPromptGuidance_(event) {
 
   if (host) {
     out += '- Member-Host (Col Z): ' + host + '. A network member is personally hosting this event alongside Storm King and ' + (sponsorList.length ? 'the sponsor' + (multi ? 's' : '') : 'the network') + '. Reference them in the first email and the formDescription. Sample shape: "' + host + ' is hosting this one with us at [Venue]" or "We\'re hosting alongside ' + host + (sponsorList.length ? ' and ' + sponsorDisplay : '') + '." The voice stays plural ("we"), and ' + host + ' is named explicitly.\n';
+  } else if (sponsorList.length) {
+    out += '- No Member-Host is set. Storm King and the sponsor host together. Stay in plural-"we" voice.\n';
   } else {
-    out += '- No Member-Host is set. Storm King + sponsors host the dinner together. Stay in plural-"we" voice.\n';
+    out += '- No Member-Host and no sponsor. Storm King hosts. Stay in plural-"we" voice and do not add a sponsor credit, "Sponsored by", or "Presented by".\n';
   }
 
   // Moderator (Col AN) is LP-only.
@@ -3605,6 +3636,10 @@ function addNewEvent(eventData) {
   // Parse date
   var eventDate = new Date(eventData.eventDate + 'T00:00:00');
 
+  var sponsorsClean = (typeof realSponsorNames_ === 'function')
+    ? realSponsorNames_(eventData.sponsors).join(', ')
+    : (eventData.sponsors || '');
+
   // Auto-set venue to "Virtual" for Roundtables if not provided
   var venue = eventData.venue || '';
   if (!venue && eventData.eventType === 'Roundtable') {
@@ -3615,7 +3650,7 @@ function addNewEvent(eventData) {
   sheet.appendRow([
     eventData.eventName,           // A: Event Name
     eventData.eventType || '',     // B: Event Type
-    eventData.sponsors || '',      // C: Sponsor(s)
+    sponsorsClean,                 // C: Sponsor(s) — blank is a Storm King-hosted event
     eventData.group || '',         // D: Group
     eventDate,                     // E: Event Date
     '',                            // F: Response Sheet URL (filled on RSVP publish)
@@ -3740,9 +3775,23 @@ function getAddEventOptions() {
  * Returns array of { label, type, options, required, sortOrder, isCalendarEmail }
  */
 function getRsvpQuestions_(eventName) {
+  var cacheKey = '';
+  try {
+    if (eventName && typeof perfGen_ === 'function' && typeof rsvpQuestionsCacheKey_ === 'function') {
+      cacheKey = rsvpQuestionsCacheKey_(eventName, perfGen_());
+      var hit = perfCacheGet_(cacheKey);
+      if (hit && hit.questions) return hit.questions;
+    }
+  } catch (cacheReadErr) {}
+
   var ss = SpreadsheetApp.openById(CONFIG.CONFIG_SHEET_ID);
   var sheet = ss.getSheetByName('RSVP Questions');
-  if (!sheet) return [];
+  if (!sheet) {
+    try {
+      if (cacheKey) perfCachePut_(cacheKey, { questions: [] }, (typeof PERF_EVENTS_TTL_ === 'number') ? PERF_EVENTS_TTL_ : 600);
+    } catch (emptyCacheErr) {}
+    return [];
+  }
 
   var data = sheet.getDataRange().getValues();
   var questions = [];
@@ -3762,6 +3811,11 @@ function getRsvpQuestions_(eventName) {
   }
 
   questions.sort(function(a, b) { return a.sortOrder - b.sortOrder; });
+  try {
+    if (cacheKey && typeof perfCachePut_ === 'function') {
+      perfCachePut_(cacheKey, { questions: questions }, (typeof PERF_EVENTS_TTL_ === 'number') ? PERF_EVENTS_TTL_ : 600);
+    }
+  } catch (cacheWriteErr) {}
   return questions;
 }
 
@@ -5100,21 +5154,35 @@ function saveEventContent_(eventName, content) {
  * Get saved event content from the Event Content sheet.
  */
 function getEventContent_(eventName) {
+  if (!eventName) return null;
+  var cacheKey = '';
+  try {
+    if (typeof perfGen_ === 'function' && typeof eventContentCacheKey_ === 'function') {
+      cacheKey = eventContentCacheKey_(eventName, perfGen_());
+      var hit = perfCacheGet_(cacheKey);
+      if (hit && hit.__empty) return null;
+      if (hit && hit.content) return hit.content;
+    }
+  } catch (cacheReadErr) {}
+
   var ss = SpreadsheetApp.openById(CONFIG.CONFIG_SHEET_ID);
   var sheet = ss.getSheetByName('Event Content');
-  if (!sheet) return null;
-
-  var data = sheet.getDataRange().getValues();
-  for (var i = 1; i < data.length; i++) {
-    if (data[i][0] === eventName) {
-      try {
-        return JSON.parse(data[i][1]);
-      } catch (e) {
-        return null;
+  var parsed = null;
+  if (sheet) {
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i < data.length; i++) {
+      if (data[i][0] === eventName) {
+        try { parsed = data[i][1] ? JSON.parse(data[i][1]) : null; } catch (e) { parsed = null; }
+        break;
       }
     }
   }
-  return null;
+  try {
+    if (cacheKey && typeof perfCachePut_ === 'function') {
+      perfCachePut_(cacheKey, parsed ? { content: parsed } : { __empty: true }, (typeof PERF_EVENTS_TTL_ === 'number') ? PERF_EVENTS_TTL_ : 600);
+    }
+  } catch (cacheWriteErr) {}
+  return parsed;
 }
 
 /**
@@ -6231,34 +6299,10 @@ function getLpConfigFields_(row) {
     var ss = SpreadsheetApp.openById(CONFIG.CONFIG_SHEET_ID);
     var sheet = ss.getSheetByName('Config');
     if (!sheet) return null;
-    // AD=30 .. AP=42  → 13 cells
-    var values = sheet.getRange(row, 30, 1, 13).getValues()[0];
-
-    var splitPipes = function(s) {
-      if (!s) return [];
-      return String(s).split('|').map(function(x) { return x.trim(); }).filter(function(x) { return x; });
-    };
-
-    return {
-      // CV78: AD and AM can hold several photos, pipe-separated, for the
-      // sliding banner. venueImageUrl stays the first one, so the share image,
-      // website card and everything else that wants one photo is unchanged.
-      venueImageUrl:        splitPipes(values[0])[0] || '',     // AD
-      venueImages:          splitPipes(values[0]),               // AD, all photos
-      venueWebsiteUrl:      values[1] || '',     // AE
-      venueDescription:     values[2] || '',     // AF
-      hostHeadshotUrl:      values[3] || '',     // AG
-      hostLinkedinUrl:      values[4] || '',     // AH
-      sponsorLogoUrls:      splitPipes(values[5]), // AI
-      sponsorWebsiteUrls:   splitPipes(values[6]), // AJ
-      lpDocIdA:             values[7] || '',     // AK
-      lpDocIdB:             values[8] || '',     // AL
-      venueImageUrlB:       splitPipes(values[9])[0] || '',     // AM
-      venueImagesB:         splitPipes(values[9]),               // AM, all photos
-      moderatorName:        values[10] || '',    // AN
-      moderatorHeadshotUrl: values[11] || '',    // AO
-      moderatorLinkedinUrl: values[12] || ''     // AP
-    };
+    // AD=30 .. AP=42. Read the whole row once and slice, matching the lite event path.
+    var width = Math.max(sheet.getLastColumn(), 42);
+    var rowValues = sheet.getRange(row, 1, 1, width).getValues()[0];
+    return lpConfigFromRowValues_(rowValues);
   } catch (e) {
     Logger.log('getLpConfigFields_ error: ' + e.message);
     return null;
@@ -6285,20 +6329,21 @@ function getLandingData_(event, variant) {
   variant = (variant === 'b') ? 'b' : 'a';
   if (!event) return null;
 
-  var lpFields = getLpConfigFields_(event.row) || {};
+  // Prefer LP columns already on the cached lite event. That avoids a second Config open.
+  var lpFields = (event && event.lpConfig) ? event.lpConfig : (getLpConfigFields_(event.row) || {});
   var content = getEventContent_(event.eventName) || {};
 
   // Variant-aware asset selection. Falls back to variant A when variant B isn't set up yet.
   var lpDocId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
   var venueImageUrl = (variant === 'b' && lpFields.venueImageUrlB) ? lpFields.venueImageUrlB : lpFields.venueImageUrl;
 
-  // Structured Event Content is the page. Read the Google Doc only when this
-  // event has not been saved as structured, or when variant B still lives in
-  // its own doc. That skips the doc fetch on the common path.
+  // Structured Event Content skips Drive. A Doc is read only for events that
+  // have not been saved as structured, or for a variant B that still lives in its doc.
   var docContent = null;
-  var structuredReady = (typeof landingUsesStructured_ === 'function') && landingUsesStructured_(content);
-  var variantBNeedsDoc = variant === 'b' && !(content && content.landingB);
-  if (lpDocId && (!structuredReady || variantBNeedsDoc)) {
+  var needDoc = (typeof landingReadsDriveDoc_ === 'function')
+    ? landingReadsDriveDoc_(content, variant)
+    : true;
+  if (lpDocId && needDoc) {
     docContent = readLandingDocContent_(lpDocId);
   }
   var resolvedCopy = (typeof resolveLandingCopy_ === 'function')
@@ -7641,8 +7686,8 @@ function buildIcsInvite_(event, guestEmail) {
 
   ics += 'SUMMARY:' + escIcs_(displayName) + '\r\n';
   if (location) ics += 'LOCATION:' + escIcs_(location) + '\r\n';
-  ics += 'DESCRIPTION:Storm King Consulting Event\\n' +
-    'Sponsor: ' + escIcs_(event.sponsors || 'TBD') + '\r\n';
+  var icsSponsor = (typeof displaySponsorJoin_ === 'function') ? displaySponsorJoin_(event.sponsors) : (event.sponsors || '');
+  ics += 'DESCRIPTION:Storm King Consulting Event' + (icsSponsor ? ('\\nSponsor: ' + escIcs_(icsSponsor)) : '') + '\r\n';
   ics += 'ORGANIZER;CN=Storm King Consulting:mailto:' + CONFIG.CONFIRMATION_FROM_EMAIL + '\r\n';
   if (guestEmail) ics += 'ATTENDEE;RSVP=TRUE;CN=' + escIcs_(guestEmail) + ':mailto:' + guestEmail + '\r\n';
   ics += 'STATUS:CONFIRMED\r\n' +
@@ -7947,7 +7992,8 @@ function createEmailSequenceDoc_(event, content, isRoundtable, isDinner) {
   body.appendParagraph('Storm King Executive Network').setHeading(DocumentApp.ParagraphHeading.HEADING1);
   body.appendParagraph('Email Sequence + Outreach').setHeading(DocumentApp.ParagraphHeading.HEADING2);
   body.appendParagraph(event.eventName);
-  body.appendParagraph(buildHostSponsorLine_(event) || 'Sponsored by TBD');
+  var emailCredit = buildHostSponsorLine_(event);
+  if (emailCredit) body.appendParagraph(emailCredit);
   body.appendParagraph('');
 
   // Email 1
@@ -8127,11 +8173,13 @@ function createIntroScriptDoc_(event, content) {
   }
   body.appendParagraph('Date: ' + (event.eventDate || 'TBD'));
   body.appendParagraph('Time: ' + (timeDisplay || 'TBD'));
-  body.appendParagraph(buildHostSponsorLine_(event) || 'Sponsored by: TBD');
+  var introCredit = buildHostSponsorLine_(event);
+  if (introCredit) body.appendParagraph(introCredit);
   body.appendParagraph('');
 
   // Opening section header
-  body.appendParagraph('Opening & ' + (event.sponsors || 'Sponsor') + ' Intro (for Storm King)').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+  var introSponsor = (typeof displaySponsorJoin_ === 'function') ? displaySponsorJoin_(event.sponsors) : (event.sponsors || '');
+  body.appendParagraph(introSponsor ? ('Opening & ' + introSponsor + ' Intro (for Storm King)') : 'Opening (for Storm King)').setHeading(DocumentApp.ParagraphHeading.HEADING2);
   body.appendParagraph('');
 
   // Welcome
@@ -8737,7 +8785,7 @@ function createEventBriefingDoc_(eventRow, folder) {
   var body = doc.getBody();
   body.appendParagraph(event.eventName + ' — Event Brief').setHeading(DocumentApp.ParagraphHeading.HEADING1);
   body.appendParagraph('Event Date: ' + (event.eventDate || 'TBD'));
-  body.appendParagraph('Sponsor(s): ' + (event.sponsors || 'TBD'));
+  body.appendParagraph('Sponsor(s): ' + ((typeof displaySponsorJoin_ === 'function' ? displaySponsorJoin_(event.sponsors) : event.sponsors) || 'None'));
   body.appendParagraph('Event Type: ' + (event.eventType || 'TBD'));
   body.appendParagraph('City / Venue: ' + [event.city || '', event.venue || ''].filter(Boolean).join(' — '));
   body.appendParagraph('Target Attendees (Master Capacity): ' + (event.targetAttendees || 'TBD'));
@@ -8829,7 +8877,6 @@ function validateEventSetupBeforeGenerate_(event, docIds, briefingText) {
 
   // 2. Check briefing doc(s)
   var ids = (docIds || []).filter(Boolean);
-  var sponsors = splitSponsors_(event.sponsors || '');
   for (var i = 0; i < ids.length; i++) {
     var dId = ids[i];
     var dupBriefRow = findConfigRowByFolderOrBrief_(null, dId, event.row);
@@ -8843,16 +8890,10 @@ function validateEventSetupBeforeGenerate_(event, docIds, briefingText) {
       if (expectedDatePrefix && briefDate && briefDate !== expectedDatePrefix) {
         mismatches.push('Briefing Doc "' + bTitle + '" has date ' + briefDate + ', expected ' + expectedDatePrefix + '.');
       }
-      if (sponsors.length > 0) {
-        var haystack = (bTitle + ' ' + String(briefingText || '')).toLowerCase();
-        var anySponsorFound = sponsors.some(function(sp) {
-          var tok = String(sp || '').trim().toLowerCase();
-          return tok.length >= 2 && tok !== 'tbd' && haystack.indexOf(tok) !== -1;
-        });
-        if (!anySponsorFound) {
-          mismatches.push('Briefing Doc "' + bTitle + '" does not mention event sponsor(s): ' + sponsors.join(', ') + '.');
-        }
-      }
+      var sponsorMisses = (typeof sponsorSetupMismatches_ === 'function')
+        ? sponsorSetupMismatches_(event.sponsors, bTitle, briefingText)
+        : [];
+      for (var sm = 0; sm < sponsorMisses.length; sm++) mismatches.push(sponsorMisses[sm]);
     } catch (e) {
       warnings.push('Could not inspect Briefing Doc ' + dId + ': ' + e.message);
     }

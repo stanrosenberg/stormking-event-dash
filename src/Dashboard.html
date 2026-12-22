@@ -1906,14 +1906,14 @@ function renderAddEventForm(types, groups) {
       '</div>' +
     '</div>' +
     '<div class="field-group" id="ae-sponsors-group">' +
-      '<label class="field-label">Sponsor(s) *</label>' +
+      '<label class="field-label">Sponsor(s)</label>' +
       '<div id="ae-sponsor-list">' +
         '<div class="ae-sponsor-row" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">' +
           '<input class="field-input ae-sponsor-input" placeholder="e.g. Omnia1" oninput="autoGenerateEventName()" style="flex:1">' +
         '</div>' +
       '</div>' +
       '<button type="button" class="ae-add-sponsor" onclick="addSponsorInputRow()" style="margin-top:4px;padding:6px 12px;font-size:12px;font-weight:600;border:1px solid #2d6a5a;background:#fff;color:#2d6a5a;border-radius:6px;cursor:pointer">+ Add another sponsor</button>' +
-      '<div class="field-hint">For multi-sponsor events, add one row per sponsor. The Event Name uses "&amp;" between sponsors; Col C stores them as a comma list.</div>' +
+      '<div class="field-hint">Optional. Leave this blank for a Storm King-hosted event or a page started before a sponsor is signed. Add a sponsor later from the landing editor without rebuilding the page. For more than one sponsor, use one row each.</div>' +
     '</div>' +
     '<div class="field-group">' +
       '<label class="field-label">Host (optional)</label>' +

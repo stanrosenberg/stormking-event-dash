@@ -1449,7 +1449,7 @@
       var out = [];
       for (var i = 0; i < parts.length; i++) {
         var p = (parts[i] || '').trim();
-        if (p) out.push(p);
+        if (p && !/^(tbd|tba|tbc|none|n\/?a|pending|storm king|storm king consulting|sken)$/i.test(p)) out.push(p);
       }
       return out;
     }
@@ -1497,7 +1497,7 @@
       if (memberLed) {
         banner = '<div style="' + warnStyle + '"><b>Sponsors are hidden on the live page</b> because this event is set to Member-led. Untick Member-led in Page basics if this event has sponsors.</div>';
       } else if (!sponsorNames.length) {
-        banner = '<div style="' + warnStyle + '"><b>The sponsor section is hidden on the live page</b> because this event has no sponsors listed. Logos and websites will save, but they won\'t show until you add the sponsor names in Page basics.<br>' + goBtn + '</div>';
+        banner = '<div style="' + warnStyle + '"><b>No sponsor yet.</b> The live page leaves the sponsor section out, which is right for a Storm King-hosted event. Add a name in Page basics whenever one is signed. The page does not need to be rebuilt.<br>' + goBtn + '</div>';
       } else if (logos.length > sponsorNames.length) {
         banner = '<div style="' + warnStyle + '">There are ' + logos.length + ' logos but only ' + sponsorNames.length + ' sponsor' + (sponsorNames.length === 1 ? '' : 's') + ' listed. Add the missing sponsor name in Page basics or remove the extra logo, so each logo sits next to the right sponsor.<br>' + goBtn + '</div>';
       }
@@ -2649,7 +2649,7 @@
       var sponsors = fieldVal('lpe-b-sponsors', d.sponsors || '');
       var meta = [date, city, venue].filter(Boolean).join(' · ');
       var credit = [];
-      if (sponsors) credit.push('Sponsored by ' + sponsors);
+      if (sponsors && !/^(tbd|tba|none|n\/?a|storm king)$/i.test(sponsors)) credit.push('Sponsored by ' + sponsors);
       if (host) credit.push('Host ' + host);
       var draft = (d.lpStatus === 'draft') ? '<div class="lp-draft">Draft. The public link stays hidden until you publish.</div>' : '';
       var sponsorBlocks = '';

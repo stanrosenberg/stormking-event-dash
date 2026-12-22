@@ -832,10 +832,22 @@ function timeLine(d) {
   return t;
 }
 
+function isPlaceholderSponsor(s) {
+  return /^(tbd|tba|tbc|none|n\/?a|pending|-+|storm king|storm king consulting|storm king exec network|sken)$/i.test(String(s || '').trim());
+}
 function sponsorNames(d) {
   if (!d || d.isMemberOnly || !d.sponsors) return [];
   // Same splitter the sponsor cards always used — comma, pipe, or " & ".
-  return String(d.sponsors).split(/\s*[,|]\s*|\s+&\s+/).filter(function(s) { return s; });
+  return String(d.sponsors).split(/\s*[,|]\s*|\s+&\s+/).map(function(s) { return String(s || '').trim(); }).filter(function(s) {
+    return s && !isPlaceholderSponsor(s);
+  });
+}
+function usableCreditLine(raw) {
+  var s = String(raw || '').replace(/\s+/g, ' ').trim().replace(/(?:\s*[&·|]\s*)+$/g, '').trim();
+  if (!s) return '';
+  if (/^(sponsored by|presented by|hosted by|co-hosted by)(\s*[:\-]\s*)?(\s+(tbd|tba|none|n\/a|storm king))?\s*$/i.test(s)) return '';
+  if (/^hosted by storm king(\s+consulting)?$/i.test(s)) return '';
+  return s;
 }
 
 function joinNames(list) {
@@ -1026,7 +1038,11 @@ function renderHero() {
   var sub = pickHeroSubhead(d, h1);
   var dt = eventDateObj(d);
   var countdown = countdownLabel(d);
-  var credit = buildLpCreditLineHtml(d) || (d.creditLine && !d.isMemberOnly ? escHTML(d.creditLine) : '');  // CV95: Member-led hides the server credit line too
+  var credit = buildLpCreditLineHtml(d);
+  if (!credit && d.creditLine && !d.isMemberOnly) {
+    var cleanedCredit = usableCreditLine(d.creditLine);
+    if (cleanedCredit) credit = escHTML(cleanedCredit);
+  }
   var brands = (d.rsvpBrands && d.rsvpBrands.names) || [];
 
   var left = '';
