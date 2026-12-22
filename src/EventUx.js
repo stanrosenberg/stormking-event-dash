@@ -1,6 +1,6 @@
 /**
- * EventUx.gs · Cover picker, guest triage, archiving, venue privacy,
- * and per-event theme overrides for Event Dash.
+ * EventUx.gs · Cover picker, guest triage, archiving, directory visibility,
+ * venue privacy, and per-event theme overrides for Event Dash.
  *
  * Pure helpers at the top have no Apps Script dependencies so they can be
  * unit-tested under Node. Sheet writes are header-matched: new columns are
@@ -22,10 +22,11 @@ var EVENT_UX_CONTENT_HEADERS_ = [
   'inTheRoom',
   'galleryImageUrls',
   'Archived',
+  'Hide from Public Directory',
   'showConfirmedBrands'
 ];
 
-var EVENT_UX_CONFIG_HEADERS_ = ['Archived'];
+var EVENT_UX_CONFIG_HEADERS_ = ['Archived', 'Hide from Public Directory'];
 
 var COVER_IMAGE_MAX_BYTES_ = 5 * 1024 * 1024;
 var COVER_IMAGE_MIME_ = {
@@ -374,6 +375,24 @@ function eventIsArchived_(event, content) {
   return false;
 }
 
+function eventIsHiddenFromDirectory_(event, content) {
+  var ev = event || {};
+  var c = content || {};
+  if (truthyUxFlag_(ev.hiddenFromDirectory) || truthyUxFlag_(ev['Hide from Public Directory'])) return true;
+  if (truthyUxFlag_(c.hiddenFromDirectory) || truthyUxFlag_(c['Hide from Public Directory'])) return true;
+  return false;
+}
+
+function normalizeSetEventHiddenArgs_(row, hidden) {
+  if (row && typeof row === 'object' && hidden === undefined) {
+    return {
+      row: row.row != null ? row.row : row.eventRow,
+      hidden: row.hidden != null ? row.hidden : (row.hiddenFromDirectory != null ? row.hiddenFromDirectory : row['Hide from Public Directory'])
+    };
+  }
+  return { row: row, hidden: hidden };
+}
+
 function splitUxList_(raw) {
   return String(raw || '')
     .split(/[\n,]+/)
@@ -501,6 +520,7 @@ function uxFieldsFromContent_(content) {
     inTheRoom: String(c.inTheRoom || '').trim(),
     galleryImageUrls: String(c.galleryImageUrls || '').trim(),
     archived: eventIsArchived_({}, c),
+    hiddenFromDirectory: eventIsHiddenFromDirectory_({}, c),
     showConfirmedBrands: showConfirmedBrands_({}, c)
   };
 }
@@ -522,6 +542,10 @@ function mergeUxFieldsIntoContent_(content, fields) {
   if (f.inTheRoom !== undefined) next.inTheRoom = String(f.inTheRoom || '').trim();
   if (f.galleryImageUrls !== undefined) next.galleryImageUrls = parseGalleryImageUrls_(f.galleryImageUrls).join('\n');
   if (f.archived !== undefined) next.Archived = truthyUxFlag_(f.archived) ? 'Yes' : '';
+  if (f.hiddenFromDirectory !== undefined) {
+    next['Hide from Public Directory'] = truthyUxFlag_(f.hiddenFromDirectory) ? 'Yes' : '';
+    next.hiddenFromDirectory = truthyUxFlag_(f.hiddenFromDirectory);
+  }
   if (f.showConfirmedBrands !== undefined) next.showConfirmedBrands = showConfirmedBrands_({}, { showConfirmedBrands: f.showConfirmedBrands });
   return next;
 }
@@ -535,9 +559,10 @@ function overlayEventContentColumns_(content, headers, row) {
     if (idx < 0) return;
     var raw = values[idx];
     if (raw === '' || raw == null) return;
-    if (header === 'hideVenueUntilConfirmed' || header === 'Archived') {
+    if (header === 'hideVenueUntilConfirmed' || header === 'Archived' || header === 'Hide from Public Directory') {
       next[header] = truthyUxFlag_(raw);
       if (header === 'Archived') next.archived = next[header];
+      if (header === 'Hide from Public Directory') next.hiddenFromDirectory = next[header];
     } else if (header === 'rsvpMode') {
       next.rsvpMode = normalizeRsvpMode_(raw);
     } else if (header === 'themePreset') {
@@ -568,6 +593,7 @@ function eventContentUxColumnValues_(content) {
     inTheRoom: c.inTheRoom,
     galleryImageUrls: c.galleryImageUrls,
     Archived: c.archived ? 'Yes' : '',
+    'Hide from Public Directory': c.hiddenFromDirectory ? 'Yes' : '',
     showConfirmedBrands: c.showConfirmedBrands ? '' : 'No'
   };
 }
@@ -682,6 +708,8 @@ function attachUxFieldsToLiteEvent_(event, rowValues, headers) {
   var ev = event || {};
   var archivedIdx = findUxHeaderIndex_(headers, ['archived']);
   ev.archived = archivedIdx >= 0 ? truthyUxFlag_(rowValues[archivedIdx]) : false;
+  var hiddenIdx = findUxHeaderIndex_(headers, ['hide from public directory']);
+  ev.hiddenFromDirectory = hiddenIdx >= 0 ? truthyUxFlag_(rowValues[hiddenIdx]) : false;
   return ev;
 }
 
@@ -760,6 +788,7 @@ function saveEventUxFields_(eventRow, fields) {
   if (typeof saveEventContent_ === 'function') saveEventContent_(event.eventName, content);
   persistEventContentUxColumns_(event.eventName, content);
   if (fields && fields.archived !== undefined) setEventArchived_(eventRow, fields.archived);
+  if (fields && fields.hiddenFromDirectory !== undefined) setEventHidden_(eventRow, fields.hiddenFromDirectory);
   try { if (typeof bustEventsCache_ === 'function') bustEventsCache_(); } catch (e) {}
   return { success: true, fields: uxFieldsFromContent_(content), theme: serializeTheme_(content, event) };
 }
@@ -791,6 +820,38 @@ function setEventArchived_(eventRow, archived) {
 
 function archiveEvent(eventRow) { return setEventArchived_(eventRow, true); }
 function unarchiveEvent(eventRow) { return setEventArchived_(eventRow, false); }
+
+function setEventHidden_(row, hidden) {
+  if (typeof requireStaff_ === 'function') requireStaff_();
+  var args = normalizeSetEventHiddenArgs_(row, hidden);
+  var eventRow = args.row;
+  var event = (typeof getEventByRow_ === 'function') ? getEventByRow_(eventRow) : null;
+  if (!event) return { success: false, error: 'Event not found.' };
+  var on = truthyUxFlag_(args.hidden);
+  try {
+    var ss = SpreadsheetApp.openById(CONFIG.CONFIG_SHEET_ID);
+    var config = ss.getSheetByName('Config');
+    if (config) {
+      ensureSheetHeaders_(config, EVENT_UX_CONFIG_HEADERS_);
+      writeHeaderMatchedRow_(config, eventRow, { 'Hide from Public Directory': on ? 'Yes' : '' });
+    }
+  } catch (e) {
+    return { success: false, error: e.message };
+  }
+  var content = readEventContentWithUxColumns_(event.eventName);
+  content['Hide from Public Directory'] = on ? 'Yes' : '';
+  content.hiddenFromDirectory = on;
+  if (typeof saveEventContent_ === 'function') saveEventContent_(event.eventName, content);
+  persistEventContentUxColumns_(event.eventName, content);
+  try { if (typeof bustEventsCache_ === 'function') bustEventsCache_(); } catch (e2) {}
+  try { if (typeof clearWebsiteFeedCache_ === 'function') clearWebsiteFeedCache_(); } catch (e3) {}
+  try { if (typeof refreshDashboardCache === 'function') refreshDashboardCache(); } catch (e4) {}
+  return { success: true, hiddenFromDirectory: on };
+}
+
+function setEventHidden(row, hidden) {
+  return setEventHidden_(row, hidden);
+}
 
 function uploadEventCover(eventRow, base64Data, fileName, mimeType) {
   if (typeof requireStaff_ === 'function') requireStaff_();
@@ -891,6 +952,7 @@ function getEventUxEditorData(eventRow) {
   var content = readEventContentWithUxColumns_(event.eventName);
   var fields = uxFieldsFromContent_(content);
   fields.archived = eventIsArchived_(event, content);
+  fields.hiddenFromDirectory = eventIsHiddenFromDirectory_(event, content);
   fields.heroImageUrl = fields.heroImageUrl || ((event.lpConfig && event.lpConfig.venueImageUrl) || '');
   return {
     success: true,
@@ -1004,8 +1066,10 @@ function eventUxPublicFields_(event, content) {
   var c = content || {};
   var theme = serializeTheme_(c, ev);
   var archived = eventIsArchived_(ev, c);
+  var hiddenFromDirectory = eventIsHiddenFromDirectory_(ev, c);
   return {
     archived: archived,
+    hiddenFromDirectory: hiddenFromDirectory,
     isPast: false,
     hideVenueUntilConfirmed: hideVenueUntilConfirmed_(ev, c),
     rsvpMode: normalizeRsvpMode_(c.rsvpMode || ev.rsvpMode),
@@ -1038,6 +1102,11 @@ if (typeof module !== 'undefined' && module.exports) {
     coverFileName_: coverFileName_,
     eventIsPastByDate_: eventIsPastByDate_,
     eventIsArchived_: eventIsArchived_,
+    eventIsHiddenFromDirectory_: eventIsHiddenFromDirectory_,
+    normalizeSetEventHiddenArgs_: normalizeSetEventHiddenArgs_,
+    attachUxFieldsToLiteEvent_: attachUxFieldsToLiteEvent_,
+    setEventHidden_: setEventHidden_,
+    setEventHidden: setEventHidden,
     parsePerkChips_: parsePerkChips_,
     parseInTheRoom_: parseInTheRoom_,
     parseTimelineStops_: parseTimelineStops_,

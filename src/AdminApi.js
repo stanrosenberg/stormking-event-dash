@@ -212,6 +212,7 @@ function adminApiDispatch_(action, args) {
     case 'createEventWithWizard': return createEventWithWizard.apply(null, list);
     case 'archiveEvent': return archiveEvent.apply(null, list);
     case 'unarchiveEvent': return unarchiveEvent.apply(null, list);
+    case 'setEventHidden': return setEventHidden.apply(null, list);
     case 'getDeleteEventInfo': return getDeleteEventInfo.apply(null, list);
     case 'deleteEvent': return deleteEvent.apply(null, list);
 
@@ -275,7 +276,7 @@ function adminApiActionNames_() {
     'getDashboardData', 'refreshDashboardCache', 'findGuest', 'getChecklistStatus',
     'getNeedsMe', 'setNeedsItem', 'updateEventTargets', 'updateEventDate',
     'getAddEventOptions', 'createEventWithWizard', 'archiveEvent', 'unarchiveEvent',
-    'getDeleteEventInfo', 'deleteEvent',
+    'setEventHidden', 'getDeleteEventInfo', 'deleteEvent',
     'setRegistrationStatus', 'saveLandingPageBasics', 'updateExternalEventName',
     'updateEventSponsors', 'updateEventHost', 'updateEventCity', 'updateEventVenue',
     'updateEventTimezone', 'getEventRequiresApproval', 'updateEventRequiresApproval',

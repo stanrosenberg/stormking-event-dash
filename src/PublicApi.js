@@ -92,6 +92,7 @@ function publicEventListItem_(event, landing) {
       ? publicHeroImageUrl_(ev, data)
       : (data.heroImageUrl || data.venueImageUrl || ''),
     archived: !!(ev.archived || data.archived),
+    hiddenFromDirectory: !!(ev.hiddenFromDirectory || data.hiddenFromDirectory || (typeof eventIsHiddenFromDirectory_ === 'function' && eventIsHiddenFromDirectory_(ev, data))),
     hideVenueUntilConfirmed: !!(ev.hideVenueUntilConfirmed || data.hideVenueUntilConfirmed),
     rsvpMode: data.rsvpMode || ev.rsvpMode || 'open',
     theme: data.theme || ((typeof serializeTheme_ === 'function') ? serializeTheme_(data, ev) : null)
@@ -180,6 +181,7 @@ function eventContentDirectoryFields_(content) {
     hideVenueUntilConfirmed: !!(c.hideVenueUntilConfirmed === true || /^(yes|y|true|1|on)$/i.test(String(c.hideVenueUntilConfirmed || ''))),
     rsvpMode: c.rsvpMode || 'open',
     archived: !!(c.archived === true || c.Archived === true || /^(yes|y|true|1|on|archived)$/i.test(String(c.Archived || c.archived || ''))),
+    hiddenFromDirectory: !!(c.hiddenFromDirectory === true || c['Hide from Public Directory'] === true || /^(yes|y|true|1|on)$/i.test(String(c['Hide from Public Directory'] || c.hiddenFromDirectory || ''))),
     themePreset: c.themePreset || '',
     accentColor: c.accentColor || '',
     surfaceColor: c.surfaceColor || '',
@@ -260,6 +262,7 @@ function publicEventDirectoryData_(event, content) {
     hideVenueUntilConfirmed: !!c.hideVenueUntilConfirmed,
     rsvpMode: c.rsvpMode || 'open',
     archived: !!(ev.archived || c.archived),
+    hiddenFromDirectory: !!(ev.hiddenFromDirectory || c.hiddenFromDirectory),
     theme: c.theme || null
   };
 }
@@ -292,6 +295,8 @@ function sanitizePublicLanding_(landing) {
   if (typeof parseHighlights_ === 'function') out.highlights = parseHighlights_(data);
   else if (!out.highlights) out.highlights = { perkChips: [], timelineStops: [], inTheRoom: [], galleryImageUrls: [] };
   if (typeof eventIsArchived_ === 'function') out.archived = eventIsArchived_(data, data);
+  if (typeof eventIsHiddenFromDirectory_ === 'function') out.hiddenFromDirectory = eventIsHiddenFromDirectory_(data, data);
+  else out.hiddenFromDirectory = !!(data.hiddenFromDirectory || data['Hide from Public Directory']);
   if (out.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {
     redactPublicVenue_(out, data, data);
   }
@@ -316,12 +321,26 @@ function publicApiWantsArchived_(params) {
   return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'all';
 }
 
+function publicApiWantsHidden_(params) {
+  var p = params || {};
+  var raw = String(p.includeHidden || p.include_hidden || p.hidden || '').trim().toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'all';
+}
+
+function publicEventsListCacheSuffix_(includeArchived, includeHidden) {
+  var suffix = '';
+  if (includeArchived) suffix += '_all';
+  if (includeHidden) suffix += '_hidden';
+  return suffix;
+}
+
 function buildPublicEventsList_(events, contentMap, params) {
   var includeArchived = publicApiWantsArchived_(params);
+  var includeHidden = publicApiWantsHidden_(params);
   var production = !events && !contentMap;
   var gen = '';
   try { if (typeof perfGen_ === 'function') gen = perfGen_(); } catch (genErr) { gen = ''; }
-  var cacheKey = publicEventsListCacheKey_(gen) + (includeArchived ? '_all' : '');
+  var cacheKey = publicEventsListCacheKey_(gen) + publicEventsListCacheSuffix_(includeArchived, includeHidden);
 
   if (production) {
     if (_publicEventsListMemo && _publicEventsListMemo.key === cacheKey && _publicEventsListMemo.payload) {
@@ -349,6 +368,7 @@ function buildPublicEventsList_(events, contentMap, params) {
     var directory = publicEventDirectoryData_(ev, content);
     if (!landingIsPublished_(directory)) continue;
     if (!includeArchived && (ev.archived || directory.archived)) continue;
+    if (!includeHidden && (ev.hiddenFromDirectory || directory.hiddenFromDirectory)) continue;
     items.push(publicEventListItem_(ev, directory));
   }
   items.sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
@@ -491,6 +511,8 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     publicApiSponsorFree_: publicApiSponsorFree_,
     publicApiWantsArchived_: publicApiWantsArchived_,
+    publicApiWantsHidden_: publicApiWantsHidden_,
+    publicEventsListCacheSuffix_: publicEventsListCacheSuffix_,
     publicEventListItem_: publicEventListItem_,
     landingIsPublished_: landingIsPublished_,
     publicEventsListCacheKey_: publicEventsListCacheKey_,

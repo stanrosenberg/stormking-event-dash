@@ -21,11 +21,24 @@
 var WEBSITE_FEED_CACHE_KEY = 'websiteEventsFeed';
 var WEBSITE_FEED_CACHE_SECS = 900;
 
+function websiteFeedEventVisible_(ev, today) {
+  var event = ev || {};
+  if (!event.publishToWebsite) return false;
+  if (!event.eventDate || event.eventDate < today) return false;
+  if (event.archived) return false;
+  if (typeof eventIsHiddenFromDirectory_ === 'function') {
+    if (eventIsHiddenFromDirectory_(event, event)) return false;
+  } else if (event.hiddenFromDirectory) {
+    return false;
+  }
+  return true;
+}
+
 function buildWebsiteEvents_() {
   var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   var base = getWebAppUrl().split('?')[0];
   var events = getEventsFromConfig_lite_().filter(function (ev) {
-    return ev.publishToWebsite && ev.eventDate && ev.eventDate >= today && !ev.archived;
+    return websiteFeedEventVisible_(ev, today);
   });
   events.sort(function (a, b) { return a.eventDate < b.eventDate ? -1 : a.eventDate > b.eventDate ? 1 : 0; });
 
@@ -76,4 +89,13 @@ function clearWebsiteFeedCache_() {
 /** Editor/Dash helper: the feed URL to paste into the website snippet. */
 function getWebsiteFeedUrl() {
   return getWebAppUrl().split('?')[0] + '?view=eventsfeed';
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    websiteFeedEventVisible_: websiteFeedEventVisible_,
+    buildWebsiteEvents_: buildWebsiteEvents_,
+    clearWebsiteFeedCache_: clearWebsiteFeedCache_,
+    WEBSITE_FEED_CACHE_KEY: WEBSITE_FEED_CACHE_KEY
+  };
 }

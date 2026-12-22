@@ -181,10 +181,11 @@ var dinner = injected.events.filter(function (ev) { return ev.slug === 'acme-nyc
 assert.ok(dinner);
 assert.deepStrictEqual(Object.keys(dinner).sort(), [
   'archived', 'capacity', 'city', 'date', 'dateDisplay', 'displayName', 'eventKey',
-  'heroImageUrl', 'hideVenueUntilConfirmed', 'rsvpMode', 'slug', 'sponsorFree',
+  'heroImageUrl', 'hiddenFromDirectory', 'hideVenueUntilConfirmed', 'rsvpMode', 'slug', 'sponsorFree',
   'sponsors', 'summary', 'theme', 'time', 'venue', 'venueAddress'
 ]);
 assert.strictEqual(dinner.archived, false);
+assert.strictEqual(dinner.hiddenFromDirectory, false);
 assert.strictEqual(dinner.hideVenueUntilConfirmed, false);
 assert.ok(dinner.theme && dinner.theme.preset);
 assert.strictEqual(dinner.heroImageUrl, 'https://example.com/hero.jpg');

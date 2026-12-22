@@ -848,6 +848,10 @@
         <div class="lpe-help">Public pages and the events API show city or area only. The dashboard and confirmation keep the full venue.</div>
       </div>
       <div class="lpe-field">
+        <label class="lpe-check"><input type="checkbox" id="lpe-hide-directory" onchange="markFieldDirty(this)"> Hide from public directory</label>
+        <div class="lpe-help">Keeps the event active in Event Dash and the direct invite link working. It drops out of events.stormkingconsulting.co and the stormkingconsulting.co homepage feed.</div>
+      </div>
+      <div class="lpe-field">
         <label class="lpe-check"><input type="checkbox" id="lpe-show-confirmed-brands" onchange="markFieldDirty(this); scheduleLivePreview()" checked> Show confirmed brands on public page</label>
         <div class="lpe-help">Shows a Confirmed Brands Attending strip of company names only. Guest names, emails, and titles never appear. Uncheck for stealth or confidential events.</div>
       </div>
@@ -2663,6 +2667,8 @@
       setVal('lpe-gallery-urls', ux.galleryImageUrls || '');
       var hide = document.getElementById('lpe-hide-venue');
       if (hide && hide.dataset.dirty !== '1') hide.checked = !!ux.hideVenueUntilConfirmed;
+      var hideDirectory = document.getElementById('lpe-hide-directory');
+      if (hideDirectory && hideDirectory.dataset.dirty !== '1') hideDirectory.checked = !!ux.hiddenFromDirectory;
       var showBrands = document.getElementById('lpe-show-confirmed-brands');
       if (showBrands && showBrands.dataset.dirty !== '1') {
         showBrands.checked = ux.showConfirmedBrands !== false && d.showConfirmedBrands !== false;
@@ -2728,6 +2734,7 @@
         ctaLabel: ((document.getElementById('lpe-cta-label') || {}).value || '').trim(),
         vibeNote: ((document.getElementById('lpe-vibe-note') || {}).value || '').trim(),
         hideVenueUntilConfirmed: !!(document.getElementById('lpe-hide-venue') || {}).checked,
+        hiddenFromDirectory: !!(document.getElementById('lpe-hide-directory') || {}).checked,
         showConfirmedBrands: !!(document.getElementById('lpe-show-confirmed-brands') || {}).checked,
         perkChips: ((document.getElementById('lpe-perk-chips') || {}).value || '').trim(),
         timelineStops: ((document.getElementById('lpe-timeline') || {}).value || '').trim(),
