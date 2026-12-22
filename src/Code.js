@@ -972,6 +972,16 @@ function doGetLanding_(e, eventId) {
     );
   }
 
+  // Draft pages stay off the public link. Missing _lpStatus is Published,
+  // so events that are already live keep rendering. ?preview=<token> is the
+  // shareable review link from the editor.
+  var landingPreview = (e && e.parameter && e.parameter.preview) || '';
+  var landingContent = null;
+  try { landingContent = getEventContent_(landingEvent.eventName); } catch (gateErr) { landingContent = null; }
+  if (typeof landingIsVisible_ === 'function' && !landingIsVisible_(landingContent, landingPreview)) {
+    return HtmlService.createHtmlOutput(draftLandingGateHtml_());
+  }
+
   var landingTpl = HtmlService.createTemplateFromFile('LandingPage');
   try {
     landingTpl.injectedData = safeJsonStringify_(landingDataCached_(landingEvent, landingVariant));  // CV78: 60-second cache (Perf.gs)
@@ -3652,9 +3662,12 @@ function addNewEvent(eventData) {
   }
 
 
-  // 11/7: start from the last event of the same type's reminder settings and run sheet (Workflow.gs)
+  // 11/7: start from the last event of the same type's reminder settings and run sheet (Workflow.gs).
+  // The wizard's clone path sets skipAutoCopy so that copy cannot bring another event's notes along.
   var copied = [];
-  try { if (typeof autoCopyFromLastOfType_ === 'function') copied = autoCopyFromLastOfType_(newRow); } catch (err) { Logger.log('Copy from last event failed: ' + err.message); }
+  if (!eventData.skipAutoCopy) {
+    try { if (typeof autoCopyFromLastOfType_ === 'function') copied = autoCopyFromLastOfType_(newRow); } catch (err) { Logger.log('Copy from last event failed: ' + err.message); }
+  }
 
   // Refresh cache so dashboard picks it up
   try {
@@ -3686,8 +3699,35 @@ function getAddEventOptions() {
     }
   }
 
+  if (typeof listEventFormatPresets_ === 'function') {
+    var presetsForTypes = listEventFormatPresets_();
+    for (var p = 0; p < presetsForTypes.length; p++) {
+      if (presetsForTypes[p].eventType && types.indexOf(presetsForTypes[p].eventType) === -1) {
+        types.push(presetsForTypes[p].eventType);
+      }
+    }
+  }
+
   groups.sort();
-  return { types: types, defaults: CONFIG.DEFAULTS, groups: groups };
+  var cloneSources = [];
+  for (var c = events.length - 1; c >= 0 && cloneSources.length < 40; c--) {
+    var src = events[c];
+    if (!src || !src.eventName) continue;
+    cloneSources.push({
+      row: src.row,
+      eventName: src.eventName,
+      eventType: src.eventType || '',
+      eventDate: src.eventDate || '',
+      city: src.city || ''
+    });
+  }
+  return {
+    types: types,
+    defaults: CONFIG.DEFAULTS,
+    groups: groups,
+    presets: (typeof listEventFormatPresets_ === 'function') ? listEventFormatPresets_() : [],
+    cloneSources: cloneSources
+  };
 }
 
 
@@ -6252,8 +6292,18 @@ function getLandingData_(event, variant) {
   var lpDocId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
   var venueImageUrl = (variant === 'b' && lpFields.venueImageUrlB) ? lpFields.venueImageUrlB : lpFields.venueImageUrl;
 
-  // LP doc body (cached 60s). Returns null if no doc yet.
-  var docContent = lpDocId ? readLandingDocContent_(lpDocId) : null;
+  // Structured Event Content is the page. Read the Google Doc only when this
+  // event has not been saved as structured, or when variant B still lives in
+  // its own doc. That skips the doc fetch on the common path.
+  var docContent = null;
+  var structuredReady = (typeof landingUsesStructured_ === 'function') && landingUsesStructured_(content);
+  var variantBNeedsDoc = variant === 'b' && !(content && content.landingB);
+  if (lpDocId && (!structuredReady || variantBNeedsDoc)) {
+    docContent = readLandingDocContent_(lpDocId);
+  }
+  var resolvedCopy = (typeof resolveLandingCopy_ === 'function')
+    ? resolveLandingCopy_(content, docContent, variant)
+    : null;
 
   // Global SKEN paragraph — Script Property with hardcoded fallback.
   var aboutSken = '';
@@ -6315,7 +6365,7 @@ function getLandingData_(event, variant) {
   //                  1200x630 PNG is created — see setupLpOgFallback)
   //   ogUrl:         the canonical LP URL for this variant
   var ogTitle = event.externalEventName || event.eventTopic || event.eventName || 'Storm King Event';
-  var aboutForOg = (docContent && docContent.about) || content.aboutEvent || '';
+  var aboutForOg = (resolvedCopy && resolvedCopy.aboutEvent) || (docContent && docContent.about) || content.aboutEvent || '';
   var ogDescription = '';
   if (aboutForOg) {
     var rawAbout = String(aboutForOg).replace(/\s+/g, ' ').trim();
@@ -6389,10 +6439,10 @@ function getLandingData_(event, variant) {
     lpDocIdA:             lpFields.lpDocIdA || '',
     lpDocIdB:             lpFields.lpDocIdB || '',
 
-    // Short Event Content fields (CTA + sponsor blurb + about-event placeholder text;
-    //   doc content overrides where present)
-    aboutEvent:           (docContent && docContent.about) || content.aboutEvent || '',
-    aboutSponsor:         content.aboutSponsor || '',
+    // Structured Event Content is the render source once _lpSource is
+    // "structured". Until then the LP doc still wins, then JSON.
+    aboutEvent:           resolvedCopy ? resolvedCopy.aboutEvent : ((docContent && docContent.about) || content.aboutEvent || ''),
+    aboutSponsor:         resolvedCopy ? resolvedCopy.aboutSponsor : (content.aboutSponsor || ''),
     // CV66: canonical CTA copy is "Request a Seat" (CV58: "Request to Reserve Your Seat"). LandingPage
     // hardcodes the label and ignores this field (has since CV32), so this is
     // the fallback for anything else that reads the projection. Kept in sync so
@@ -6402,16 +6452,16 @@ function getLandingData_(event, variant) {
     // The network ethos is intimate-by-design rather than scarcity-marketing.
     ctaTension:           content.ctaTension || 'Small group by design',
 
-    // LP doc body sections (long-form, editable in GDocs)
-    aboutHost:            (docContent && docContent.hostBio) || '',
-    aboutModerator:       (docContent && docContent.moderatorBio) || '',
-    sponsorDescription:   (docContent && docContent.sponsorDescription) || content.aboutSponsor || '',
+    aboutHost:            resolvedCopy ? resolvedCopy.aboutHost : ((docContent && docContent.hostBio) || ''),
+    aboutModerator:       resolvedCopy ? resolvedCopy.aboutModerator : ((docContent && docContent.moderatorBio) || ''),
+    sponsorDescription:   resolvedCopy ? resolvedCopy.sponsorDescription : ((docContent && docContent.sponsorDescription) || content.aboutSponsor || ''),
     // CV34: per-sponsor description map keyed by exact sponsor name from Col C.
-    // Falls back to Event Content JSON's aboutSponsors when the LP doc hasn't
-    // been written yet (just-after Generate All but before any direct doc edits).
-    sponsorDescriptions:  (docContent && docContent.sponsorDescriptions && Object.keys(docContent.sponsorDescriptions).length)
+    sponsorDescriptions:  resolvedCopy ? (resolvedCopy.sponsorDescriptions || {}) :
+                            ((docContent && docContent.sponsorDescriptions && Object.keys(docContent.sponsorDescriptions).length)
                             ? docContent.sponsorDescriptions
-                            : (content.aboutSponsors || {}),
+                            : (content.aboutSponsors || {})),
+    lpSource:             resolvedCopy ? resolvedCopy.source : (docContent ? 'doc' : 'content'),
+    lpStatus:             (typeof landingPublishStatus_ === 'function') ? landingPublishStatus_(content) : 'published',
 
     // Global
     aboutSken:            aboutSken,
@@ -6469,7 +6519,12 @@ function getLandingEditorData_(event, variant) {
   var content = getEventContent_(event.eventName) || {};
 
   var lpDocId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
-  var docContent = lpDocId ? readLandingDocContent_(lpDocId) : null;
+  var editorStructured = (typeof landingUsesStructured_ === 'function') && landingUsesStructured_(content);
+  var editorNeedsDoc = !editorStructured || (variant === 'b' && !content.landingB);
+  var docContent = (lpDocId && editorNeedsDoc) ? readLandingDocContent_(lpDocId) : null;
+  var resolvedCopy = (typeof resolveLandingCopy_ === 'function')
+    ? resolveLandingCopy_(content, docContent, variant)
+    : null;
 
   var webApp = CONFIG.WEB_APP_URL || '';
   var slug = (event.eventName || '').toLowerCase().replace(/[^a-z0-9]/g, '-');
@@ -6525,16 +6580,23 @@ function getLandingEditorData_(event, variant) {
     hasVariantA:          !!lpFields.lpDocIdA,
     hasVariantB:          !!lpFields.lpDocIdB,
 
-    // Doc content previews (so editor can show the current Host Bio / Moderator Bio at a glance)
-    aboutEvent:           (docContent && docContent.about) || content.aboutEvent || '',
-    aboutHost:            (docContent && docContent.hostBio) || '',
-    aboutModerator:       (docContent && docContent.moderatorBio) || '',
-    sponsorDescription:   (docContent && docContent.sponsorDescription) || content.aboutSponsor || '',
-    // CV34: per-sponsor description map for multi-sponsor editor textareas.
-    // Same fallback rule as getLandingData_.
-    sponsorDescriptions:  (docContent && docContent.sponsorDescriptions && Object.keys(docContent.sponsorDescriptions).length)
+    // Same source rule as the public page: structured JSON once saved, otherwise the doc.
+    aboutEvent:           resolvedCopy ? resolvedCopy.aboutEvent : ((docContent && docContent.about) || content.aboutEvent || ''),
+    aboutHost:            resolvedCopy ? resolvedCopy.aboutHost : ((docContent && docContent.hostBio) || ''),
+    aboutModerator:       resolvedCopy ? resolvedCopy.aboutModerator : ((docContent && docContent.moderatorBio) || ''),
+    sponsorDescription:   resolvedCopy ? resolvedCopy.sponsorDescription : ((docContent && docContent.sponsorDescription) || content.aboutSponsor || ''),
+    sponsorDescriptions:  resolvedCopy ? (resolvedCopy.sponsorDescriptions || {}) :
+                            ((docContent && docContent.sponsorDescriptions && Object.keys(docContent.sponsorDescriptions).length)
                             ? docContent.sponsorDescriptions
-                            : (content.aboutSponsors || {}),
+                            : (content.aboutSponsors || {})),
+    ctaLabel:             content.ctaLabel || 'Request a Seat',
+    ctaTension:           content.ctaTension || 'Small group by design',
+    lpSource:             resolvedCopy ? resolvedCopy.source : (docContent ? 'doc' : 'content'),
+    lpStatus:             (typeof landingPublishStatus_ === 'function') ? landingPublishStatus_(content) : 'published',
+    lpPreviewToken:       content._lpPreviewToken || '',
+    publicLandingUrl:     webApp + '?view=landing&event=' + slug + (variant === 'b' ? '&v=b' : ''),
+    previewUrl:           webApp + '?view=landing&event=' + slug + (variant === 'b' ? '&v=b' : '') +
+                            (content._lpPreviewToken ? ('&preview=' + content._lpPreviewToken) : ''),
 
     // CV73: everything else on the page, so the editor never needs the sheet.
     // getLandingPageSettings_ lives in LandingPageSettings.gs.
@@ -7057,13 +7119,10 @@ function generateLpRoleBio_(eventRow, variant, role, sourceType, sourceData) {
   var event = getEventByRow_(eventRow);
   if (!event) return { success: false, error: 'Event not found at row ' + eventRow };
 
-  // Resolve which doc to write into. Variant B falls back to A's doc if AL
-  // isn't set (matches getLandingData_ fallback behavior).
+  // The bio is saved into Event Content even when no LP doc exists yet.
+  // A doc, when present, is updated as an optional export.
   var lpFields = getLpConfigFields_(event.row) || {};
   var docId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
-  if (!docId) {
-    return { success: false, error: 'No LP doc exists for this event yet. Run "Generate All Event Content" first to create the LP doc.' };
-  }
 
   var personName = (role === 'Moderator') ? (lpFields.moderatorName || '') : (event.host || '');
   var basePrompt = buildHostBioPrompt_(event, role, personName);
@@ -7087,15 +7146,25 @@ function generateLpRoleBio_(eventRow, variant, role, sourceType, sourceData) {
     .replace(/__/g, '')
     .trim();
 
-  // Write into the LP doc's `## Host Bio` or `## Moderator Bio` section.
-  var sectionHeading = (role === 'Moderator') ? 'Moderator Bio' : 'Host Bio';
-  var ok = writeLandingDocSection_(docId, sectionHeading, bio);
-  if (!ok) {
-    return { success: false, error: 'Could not write to LP doc section "' + sectionHeading + '". The doc may be missing the heading — re-run "Generate All Event Content" to recreate it.' };
-  }
+  var fieldName = (role === 'Moderator') ? 'aboutModerator' : 'aboutHost';
+  var bioPatch = {};
+  bioPatch[fieldName] = bio;
+  var docs = (typeof lpDocsForSave_ === 'function') ? lpDocsForSave_(event, variant) : { active: null, variantA: null, activeId: docId };
+  if (!docId) docId = docs.activeId;
+  saveStructuredLandingPatch_(event.eventName, variant, bioPatch, docs.active, docs.variantA);
 
-  var docUrl = 'https://docs.google.com/document/d/' + docId + '/edit';
-  return { success: true, bio: bio, docUrl: docUrl };
+  var sectionHeading = (role === 'Moderator') ? 'Moderator Bio' : 'Host Bio';
+  var docUrl = '';
+  if (docId) {
+    try {
+      if (writeLandingDocSection_(docId, sectionHeading, bio)) {
+        docUrl = 'https://docs.google.com/document/d/' + docId + '/edit';
+      }
+    } catch (writeErr) {
+      Logger.log('generateLpRoleBio_ doc write: ' + writeErr.message);
+    }
+  }
+  return { success: true, bio: bio, docUrl: docUrl, lpSource: 'structured' };
 }
 
 /**
@@ -7116,14 +7185,21 @@ function saveLpAboutEvent(eventRow, variant, aboutText) {
   var event = getEventByRow_(eventRow);
   if (!event) return { success: false, error: 'Event not found.' };
 
-  var lpFields = getLpConfigFields_(event.row) || {};
-  var docId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
-  if (!docId) return { success: false, error: 'No LP doc exists yet.' };
+  var docs = lpDocsForSave_(event, variant);
+  var docId = docs.activeId;
+  saveStructuredLandingPatch_(event.eventName, variant, { aboutEvent: String(aboutText || '') }, docs.active, docs.variantA);
 
-  var ok = writeLandingDocSection_(docId, 'About', String(aboutText || ''));
-  if (!ok) return { success: false, error: 'Could not write to "About" section.' };
-
-  return { success: true, docUrl: 'https://docs.google.com/document/d/' + docId + '/edit' };
+  var docUrl = '';
+  if (docId) {
+    try {
+      if (writeLandingDocSection_(docId, 'About', String(aboutText || ''))) {
+        docUrl = 'https://docs.google.com/document/d/' + docId + '/edit';
+      }
+    } catch (writeErr) {
+      Logger.log('saveLpAboutEvent doc write: ' + writeErr.message);
+    }
+  }
+  return { success: true, lpSource: 'structured', docUrl: docUrl };
 }
 
 /**
@@ -7145,15 +7221,25 @@ function saveLpRoleBio(eventRow, variant, role, bioText) {
   var event = getEventByRow_(eventRow);
   if (!event) return { success: false, error: 'Event not found.' };
 
-  var lpFields = getLpConfigFields_(event.row) || {};
-  var docId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
-  if (!docId) return { success: false, error: 'No LP doc exists yet.' };
+  var field = (role === 'Moderator') ? 'aboutModerator' : 'aboutHost';
+  var patch = {};
+  patch[field] = String(bioText || '');
+  var docs = lpDocsForSave_(event, variant);
+  var docId = docs.activeId;
+  saveStructuredLandingPatch_(event.eventName, variant, patch, docs.active, docs.variantA);
 
   var sectionHeading = (role === 'Moderator') ? 'Moderator Bio' : 'Host Bio';
-  var ok = writeLandingDocSection_(docId, sectionHeading, String(bioText || ''));
-  if (!ok) return { success: false, error: 'Could not write to "' + sectionHeading + '" section.' };
-
-  return { success: true, docUrl: 'https://docs.google.com/document/d/' + docId + '/edit' };
+  var docUrl = '';
+  if (docId) {
+    try {
+      if (writeLandingDocSection_(docId, sectionHeading, String(bioText || ''))) {
+        docUrl = 'https://docs.google.com/document/d/' + docId + '/edit';
+      }
+    } catch (writeErr) {
+      Logger.log('saveLpRoleBio doc write: ' + writeErr.message);
+    }
+  }
+  return { success: true, lpSource: 'structured', docUrl: docUrl };
 }
 
 /**
@@ -7182,35 +7268,38 @@ function saveLpSponsorDescription(eventRow, variant, sponsorName, descriptionTex
   var event = getEventByRow_(eventRow);
   if (!event) return { success: false, error: 'Event not found.' };
 
-  var lpFields = getLpConfigFields_(event.row) || {};
-  var docId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
-  if (!docId) return { success: false, error: 'No LP doc exists yet.' };
-
   var trimmedName = String(sponsorName || '').trim();
   var body = String(descriptionText || '');
-
-  if (!trimmedName) {
-    // Single-sponsor flow: write to the legacy "Sponsor Description" H2.
-    var ok = writeLandingDocSection_(docId, 'Sponsor Description', body);
-    if (!ok) return { success: false, error: 'Could not write to "Sponsor Description" section.' };
-    return { success: true, docUrl: 'https://docs.google.com/document/d/' + docId + '/edit' };
+  var patch = {};
+  if (!trimmedName) patch.aboutSponsor = body;
+  else {
+    patch.aboutSponsors = {};
+    patch.aboutSponsors[trimmedName] = body;
   }
 
-  // Multi-sponsor: try the colon-suffixed heading first.
-  var sectionHeading = 'Sponsor Description: ' + trimmedName;
-  var okMulti = writeLandingDocSection_(docId, sectionHeading, body);
-  if (okMulti) {
-    return { success: true, docUrl: 'https://docs.google.com/document/d/' + docId + '/edit' };
+  var docs = lpDocsForSave_(event, variant);
+  var docId = docs.activeId;
+  saveStructuredLandingPatch_(event.eventName, variant, patch, docs.active, docs.variantA);
+
+  if (!docId) return { success: true, lpSource: 'structured', docUrl: '' };
+
+  var docUrl = 'https://docs.google.com/document/d/' + docId + '/edit';
+  try {
+    if (!trimmedName) {
+      writeLandingDocSection_(docId, 'Sponsor Description', body);
+      return { success: true, lpSource: 'structured', docUrl: docUrl };
+    }
+    var sectionHeading = 'Sponsor Description: ' + trimmedName;
+    if (writeLandingDocSection_(docId, sectionHeading, body)) {
+      return { success: true, lpSource: 'structured', docUrl: docUrl };
+    }
+    if (writeLandingDocSection_(docId, 'Sponsor Description', body)) {
+      return { success: true, lpSource: 'structured', docUrl: docUrl, warning: 'Wrote to legacy single Sponsor Description section. Re-create the LP doc to get per-sponsor sections.' };
+    }
+  } catch (writeErr) {
+    Logger.log('saveLpSponsorDescription doc write: ' + writeErr.message);
   }
-  // Fallback to single-sponsor heading (e.g. doc was created before CV34 or
-  // before multi-sponsor was wired) — at least the user's edit doesn't get
-  // dropped silently. Caller surface should warn that the LP doc may need
-  // re-generation to pick up the per-sponsor structure.
-  var okFallback = writeLandingDocSection_(docId, 'Sponsor Description', body);
-  if (okFallback) {
-    return { success: true, docUrl: 'https://docs.google.com/document/d/' + docId + '/edit', warning: 'Wrote to legacy single Sponsor Description section. Re-create the LP doc to get per-sponsor sections.' };
-  }
-  return { success: false, error: 'Could not write to any sponsor description section.' };
+  return { success: true, lpSource: 'structured', docUrl: docUrl };
 }
 
 /**

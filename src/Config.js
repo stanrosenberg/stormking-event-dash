@@ -83,7 +83,10 @@ var CONFIG = {
     'Brunch': { target: 15, goal: 20 },
     'Happy Hour': { target: 25, goal: 35 },
     'Summit': { target: 100, goal: 125 },
-    'Experience': { target: 15, goal: 20 }
+    'Experience': { target: 15, goal: 20 },
+    // Suite Night is a format preset in the Add Event wizard. Targets are the
+    // opening guess for a hosted suite (tighter than Happy Hour, larger than a dinner).
+    'Suite Night': { target: 20, goal: 30 }
   },
 
   // ── Milestone thresholds for dashboard status badges ──
@@ -259,5 +262,17 @@ function onConfigEdit(e) {
   try {
     if (typeof bustEventsCache_ === 'function') bustEventsCache_();
   } catch (cacheErr) {}
+}
+
+/**
+ * Spreadsheet menu. Stan or Kristen can refresh the Pre-Launch QA tab
+ * without opening the script editor. Simple trigger: runs as the person
+ * who opened the Config spreadsheet.
+ */
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu('Event Dash')
+    .addItem('Run Pre-Launch QA', 'writePreLaunchQATab')
+    .addToUi();
 }
 

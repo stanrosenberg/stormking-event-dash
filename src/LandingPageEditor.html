@@ -45,7 +45,7 @@
       padding: 16px 40px 28px;
     }
     .lpe-hero-inner {
-      max-width: 880px;
+      max-width: 1240px;
       margin: 0 auto;
     }
     .lpe-hero-toptag {
@@ -78,7 +78,7 @@
 
     /* Top action bar — variant tabs + view-public-LP button */
     .lpe-action-bar {
-      max-width: 880px;
+      max-width: 1240px;
       margin: 24px auto 0;
       padding: 0 40px;
       display: flex;
@@ -156,10 +156,73 @@
     }
 
     /* Form layout */
-    .lpe-content {
-      max-width: 880px;
+    .lpe-workspace {
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 28px 40px 80px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+      align-items: start;
+    }
+    .lpe-content {
+      max-width: none;
+      margin: 0;
+      padding: 28px 24px 80px 40px;
+    }
+    .lpe-preview {
+      position: sticky;
+      top: 12px;
+      height: calc(100vh - 24px);
+      margin: 28px 40px 24px 0;
+      background: var(--sken-white);
+      border: 1px solid rgba(36, 77, 72, 0.15);
+      border-radius: var(--sken-radius);
+      box-shadow: var(--sken-shadow-sm);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .lpe-preview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(36, 77, 72, 0.12);
+      font-family: var(--sken-font-sans);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--sken-green-deep);
+    }
+    .lpe-preview-toggle { display: inline-flex; border: 1px solid rgba(36, 77, 72, 0.2); border-radius: 8px; overflow: hidden; }
+    .lpe-preview-toggle button {
+      font: inherit; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 6px 8px; border: none; background: #fff; color: var(--sken-text-mid); cursor: pointer;
+    }
+    .lpe-preview-toggle button.is-on { background: var(--sken-green-deep); color: #fff; }
+    .lpe-live { flex: 1; overflow: auto; padding: 18px 16px 28px; background: #f7f4ee; }
+    .lpe-live h3 { font-family: var(--sken-font-serif); font-size: 26px; font-weight: 400; color: #244d48; margin: 0 0 8px; }
+    .lpe-live .lp-meta { font-family: var(--sken-font-sans); font-size: 13px; color: #3d5c57; margin-bottom: 14px; }
+    .lpe-live .lp-about { font-family: var(--sken-font-serif); font-size: 16px; line-height: 1.5; color: #1f2933; white-space: pre-wrap; }
+    .lpe-live .lp-cta { margin-top: 16px; display: inline-block; background: #244d48; color: #fff; border-radius: 999px; padding: 8px 14px; font-family: var(--sken-font-sans); font-size: 13px; font-weight: 700; }
+    .lpe-live .lp-draft { background: #fef3c7; color: #92400e; font-family: var(--sken-font-sans); font-size: 12px; font-weight: 700; padding: 6px 8px; border-radius: 6px; margin-bottom: 10px; }
+    .lpe-saved-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+    .lpe-qa { font-family: var(--sken-font-sans); font-size: 12px; font-weight: 800; border: none; border-radius: 999px; padding: 8px 12px; cursor: pointer; background: #e2e8f0; color: #334155; }
+    .lpe-qa.is-pass { background: #dcfce7; color: #166534; }
+    .lpe-qa.is-warn { background: #fef3c7; color: #92400e; }
+    .lpe-qa.is-fail { background: #fee2e2; color: #991b1b; }
+    .lpe-status { display: inline-flex; border: 1px solid rgba(36, 77, 72, 0.25); border-radius: 8px; overflow: hidden; }
+    .lpe-status button { font-family: var(--sken-font-sans); font-size: 12px; font-weight: 700; padding: 8px 10px; border: none; background: #fff; color: var(--sken-green-deep); cursor: pointer; }
+    .lpe-status button.is-on { background: var(--sken-green-deep); color: #fff; }
+    .lpe-qa-summary { max-width: 1240px; margin: 10px auto 0; padding: 0 40px; }
+    .lpe-qa-summary[hidden] { display: none; }
+    .lpe-qa-summary ul { margin: 0; padding: 10px 14px 10px 28px; background: #fff; border: 1px solid rgba(36, 77, 72, 0.15); border-radius: 10px; font-family: var(--sken-font-sans); font-size: 13px; color: #1f2933; }
+    .lpe-qa-summary li { margin: 4px 0; }
+    @media (max-width: 980px) {
+      .lpe-workspace { grid-template-columns: 1fr; }
+      .lpe-content { padding: 22px 20px 12px; }
+      .lpe-preview { position: relative; top: 0; height: 70vh; margin: 0 20px 28px; }
     }
     .lpe-card {
       background: var(--sken-white);
@@ -531,7 +594,7 @@
     .lpe-chip.is-on { background: var(--sken-green-deep); border-color: var(--sken-green-deep); color: var(--sken-white); }
     .lpe-chip.is-auto { opacity: .85; cursor: default; }
     .lpe-pills span { font-family: var(--sken-font-sans); font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--sken-cream); color: var(--sken-green-deep); }
-    .lpe-jump { max-width: 880px; margin: 16px auto 0; padding: 0 40px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .lpe-jump { max-width: 1240px; margin: 16px auto 0; padding: 0 40px; display: flex; flex-wrap: wrap; gap: 8px; }
     .lpe-jump a { font-family: var(--sken-font-sans); font-size: 12px; font-weight: 600; color: var(--sken-green-deep); text-decoration: none; padding: 6px 12px; border-radius: 999px; background: var(--sken-white); border: 1px solid rgba(36, 77, 72, 0.15); }
     .lpe-jump a { display: inline-flex; align-items: center; min-height: 36px; } /* CV75 QA */
     @media (pointer: coarse) {
@@ -577,6 +640,13 @@
       <button type="button" class="lpe-tab" data-variant="b" onclick="switchVariant('b')">Variant B</button>
     </div>
     <div class="lpe-actions-right">
+      <button type="button" id="lpe-qa-badge" class="lpe-qa" onclick="toggleQaSummary()">QA</button>
+      <span class="lpe-status" id="lpe-status">
+        <button type="button" id="lpe-status-draft" onclick="setPublishStatus('draft')">Draft</button>
+        <button type="button" id="lpe-status-live" onclick="setPublishStatus('published')">Published</button>
+      </span>
+      <button type="button" id="lpe-copy-preview" class="lpe-link-btn" onclick="copyPreviewLink()">Copy preview link</button>
+      <button type="button" id="lpe-export-doc" class="lpe-link-btn" onclick="exportLandingDoc()">Export Google Doc</button>
       <a id="lpe-preview-btn" class="lpe-link-btn is-primary" target="_blank" rel="noopener">Preview public LP</a>
       <button id="lpe-copy-link-btn" type="button" class="lpe-link-btn" onclick="copyPublicLink()">Copy public link</button>
       <button id="lpe-alias-btn" type="button" class="lpe-link-btn" onclick="changeShortLink()">Change short link</button>
@@ -584,6 +654,7 @@
       <a id="lpe-dashboard-btn" class="lpe-link-btn">Back to Dashboard</a>
     </div>
   </div>
+  <div class="lpe-qa-summary" id="lpe-qa-summary" hidden></div>
 
   <!-- CV73: jump bar to every card -->
   <nav class="lpe-jump" aria-label="Jump to section">
@@ -601,6 +672,7 @@
     <a href="#lpe-card-variant">Variants</a>
   </nav>
 
+  <div class="lpe-workspace">
   <div class="lpe-content">
 
     <!-- ── CV73: Page basics ── -->
@@ -699,7 +771,7 @@
     <!-- ── About the Event (CV53) ── -->
     <div class="lpe-card" id="lpe-card-about">
       <h2>About the Event</h2>
-      <div class="lpe-card-sub">The lead copy block on the public LP, between the hero and Venue section. Edit directly here instead of opening the LP doc.</div>
+      <div class="lpe-card-sub">The lead copy on the public page. Saving writes Event Content, which is what the page renders. Export Google Doc is optional.</div>
 
       <div class="lpe-field">
         <label class="lpe-field-label" for="lpe-about-event">About the Event</label>
@@ -933,6 +1005,18 @@
       </div>
     </div>
 
+  </div>
+  <aside class="lpe-preview" id="lpe-preview" aria-label="Landing page preview">
+    <div class="lpe-preview-bar">
+      <span>Live preview</span>
+      <div class="lpe-preview-toggle">
+        <button type="button" id="lpe-prev-live" class="is-on" onclick="setPreviewMode('live')">Editing</button>
+        <button type="button" id="lpe-prev-saved" onclick="setPreviewMode('saved')">Saved page</button>
+      </div>
+    </div>
+    <div id="lpe-live-preview" class="lpe-live"></div>
+    <iframe id="lpe-saved-frame" class="lpe-saved-frame" title="Saved landing page" hidden></iframe>
+  </aside>
   </div>
 
   <!-- Toast (save / error feedback) -->
@@ -1326,8 +1410,11 @@
         createBtn.textContent = 'Create Variant B';
         status.innerHTML = d.hasVariantA
           ? '<div class="lpe-card-sub" style="margin-bottom:0">Variant A is the only variant for this event right now.</div>'
-          : '<div class="lpe-card-sub" style="margin-bottom:0">No LP doc yet — run "Generate All Event Content" from the Dashboard first.</div>';
+          : '<div class="lpe-card-sub" style="margin-bottom:0">No LP doc yet. The page still renders from Event Content. Export Google Doc when you want a Doc copy.</div>';
       }
+      renderPublishControls();
+      paintLivePreview();
+      refreshSavedPreview();
     }
 
     function setImageThumb(thumbId, emptyId, url) {
@@ -1548,9 +1635,14 @@
       google.script.run
         .withSuccessHandler(function(result) {
           if (result && result.success) {
-            if (STATE.data) STATE.data.aboutEvent = bodyText;
+            if (STATE.data) {
+              STATE.data.aboutEvent = bodyText;
+              STATE.data.lpSource = 'structured';
+            }
             markFieldClean(ta);
             showToast('About copy saved');
+            paintLivePreview();
+            refreshSavedPreview();
           } else {
             showToast('Error: ' + (result ? result.error : 'unknown'), true);
           }
@@ -2152,7 +2244,7 @@
       function onSuccess(res) {
         btn.disabled = false;
         if (res && res.success) {
-          status.textContent = 'Generated and saved into the LP doc.';
+          status.textContent = 'Generated and saved.';
           showToast(role + ' bio generated');
           closeBioModal();
           reloadEditorData();
@@ -2526,8 +2618,188 @@
         .saveLpAboutSken(ta.value || '');
     }
 
+    var PREVIEW_MODE = 'live';
+
+    function fieldVal(id, fallback) {
+      var el = document.getElementById(id);
+      if (el && typeof el.value === 'string') return el.value;
+      return fallback || '';
+    }
+
+    function renderPublishControls() {
+      var d = STATE.data || {};
+      var status = (d.lpStatus === 'draft') ? 'draft' : 'published';
+      var draftBtn = document.getElementById('lpe-status-draft');
+      var liveBtn = document.getElementById('lpe-status-live');
+      if (draftBtn) draftBtn.classList.toggle('is-on', status === 'draft');
+      if (liveBtn) liveBtn.classList.toggle('is-on', status === 'published');
+    }
+
+    function paintLivePreview() {
+      var box = document.getElementById('lpe-live-preview');
+      if (!box) return;
+      var d = STATE.data || {};
+      var headline = fieldVal('lpe-b-externalEventName', d.externalEventName || d.eventName || 'Untitled');
+      var topic = fieldVal('lpe-b-eventTopic', d.eventTopic || '');
+      var date = fieldVal('lpe-b-eventDate', d.eventDate || '');
+      var city = fieldVal('lpe-b-city', d.city || '');
+      var venue = fieldVal('lpe-b-venue', d.venue || '');
+      var about = fieldVal('lpe-about-event', d.aboutEvent || '');
+      var host = fieldVal('lpe-b-host', d.host || '');
+      var sponsors = fieldVal('lpe-b-sponsors', d.sponsors || '');
+      var meta = [date, city, venue].filter(Boolean).join(' · ');
+      var credit = [];
+      if (sponsors) credit.push('Sponsored by ' + sponsors);
+      if (host) credit.push('Host ' + host);
+      var draft = (d.lpStatus === 'draft') ? '<div class="lp-draft">Draft. The public link stays hidden until you publish.</div>' : '';
+      var sponsorBlocks = '';
+      var areas = document.querySelectorAll('#lpe-sponsor-list textarea');
+      for (var i = 0; i < areas.length; i++) {
+        if (!areas[i].value) continue;
+        sponsorBlocks += '<p class="lp-about" style="margin-top:12px">' + esc(areas[i].value) + '</p>';
+      }
+      box.innerHTML = draft +
+        '<h3>' + esc(headline || 'Untitled') + '</h3>' +
+        (topic ? '<p class="lp-meta">' + esc(topic) + '</p>' : '') +
+        (meta ? '<p class="lp-meta">' + esc(meta) + '</p>' : '') +
+        (credit.length ? '<p class="lp-meta">' + esc(credit.join(' · ')) + '</p>' : '') +
+        '<div class="lp-about">' + esc(about || 'About copy shows here as you type.') + '</div>' +
+        sponsorBlocks +
+        '<div class="lp-cta">' + esc(d.ctaLabel || 'Request a Seat') + '</div>' +
+        '<p class="lp-meta" style="margin-top:8px">' + esc(d.ctaTension || 'Small group by design') + '</p>';
+    }
+
+    function scheduleLivePreview() { paintLivePreview(); }
+
+    function savedPreviewUrl() {
+      var d = STATE.data || {};
+      var base = (STATE.variant === 'b' ? (d.previewUrl || d.landingUrlB) : (d.previewUrl || d.landingUrlA)) || '';
+      if (!base) return '';
+      if (d.lpStatus === 'draft' && d.lpPreviewToken && base.indexOf('preview=') === -1) {
+        base += (base.indexOf('?') === -1 ? '?' : '&') + 'preview=' + encodeURIComponent(d.lpPreviewToken);
+      }
+      return base;
+    }
+
+    function setPreviewMode(mode) {
+      PREVIEW_MODE = mode === 'saved' ? 'saved' : 'live';
+      var live = document.getElementById('lpe-live-preview');
+      var frame = document.getElementById('lpe-saved-frame');
+      var liveBtn = document.getElementById('lpe-prev-live');
+      var savedBtn = document.getElementById('lpe-prev-saved');
+      if (live) live.hidden = PREVIEW_MODE !== 'live';
+      if (frame) frame.hidden = PREVIEW_MODE !== 'saved';
+      if (liveBtn) liveBtn.classList.toggle('is-on', PREVIEW_MODE === 'live');
+      if (savedBtn) savedBtn.classList.toggle('is-on', PREVIEW_MODE === 'saved');
+      if (PREVIEW_MODE === 'saved') refreshSavedPreview();
+    }
+
+    function refreshSavedPreview() {
+      if (PREVIEW_MODE !== 'saved') return;
+      var frame = document.getElementById('lpe-saved-frame');
+      var url = savedPreviewUrl();
+      if (!frame || !url) return;
+      var bust = (url.indexOf('?') === -1 ? '?' : '&') + 'pb=' + Date.now();
+      if (frame.getAttribute('data-base') !== url) frame.setAttribute('data-base', url);
+      frame.src = url + bust;
+    }
+
+    function setPublishStatus(status) {
+      if (!STATE.eventRow) return;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.success) { showToast((res && res.error) || 'Could not update status', true); return; }
+          if (STATE.data) {
+            STATE.data.lpStatus = res.lpStatus;
+            STATE.data.lpPreviewToken = res.lpPreviewToken || STATE.data.lpPreviewToken;
+            if (res.previewUrl) STATE.data.previewUrl = res.previewUrl;
+            if (res.publicUrl && STATE.variant !== 'b') STATE.data.publicLandingUrl = res.publicUrl;
+          }
+          renderPublishControls();
+          paintLivePreview();
+          refreshSavedPreview();
+          showToast(res.lpStatus === 'draft' ? 'Saved as a draft. Public link is hidden.' : 'Published. The public link is live.');
+          loadPreLaunchQa();
+        })
+        .withFailureHandler(function(err) { showToast('Could not update status: ' + err.message, true); })
+        .setLandingPublishStatus(STATE.eventRow, status);
+    }
+
+    function copyPreviewLink() {
+      var d = STATE.data || {};
+      var url = (d.lpStatus === 'draft') ? (d.previewUrl || savedPreviewUrl()) : (d.publicLandingUrl || d.landingUrlA || '');
+      if (!url) { showToast('No preview link yet.', true); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function() {
+          showToast(d.lpStatus === 'draft' ? 'Draft preview link copied' : 'Public link copied');
+        }, function() { showToast(url); });
+      } else {
+        showToast(url);
+      }
+    }
+
+    function exportLandingDoc() {
+      if (!STATE.eventRow) return;
+      showToast('Exporting Google Doc…');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.success) { showToast((res && res.error) || 'Export failed', true); return; }
+          var btn = document.getElementById('lpe-doc-btn');
+          if (btn && res.docUrl) { btn.href = res.docUrl; btn.style.display = ''; }
+          showToast(res.created ? 'Google Doc created' : 'Google Doc updated');
+        })
+        .withFailureHandler(function(err) { showToast('Export failed: ' + err.message, true); })
+        .exportLandingPageDoc(STATE.eventRow, STATE.variant);
+    }
+
+    function toggleQaSummary() {
+      var box = document.getElementById('lpe-qa-summary');
+      if (!box) return;
+      box.hidden = !box.hidden;
+    }
+
+    function loadPreLaunchQa() {
+      var badge = document.getElementById('lpe-qa-badge');
+      var d = STATE.data;
+      if (!badge || !d || !d.eventName) return;
+      badge.textContent = 'QA…';
+      badge.className = 'lpe-qa';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          var box = document.getElementById('lpe-qa-summary');
+          if (!res || res.success === false) {
+            badge.textContent = 'QA';
+            if (box) box.innerHTML = '<ul><li>' + esc((res && res.error) || 'QA did not run') + '</li></ul>';
+            return;
+          }
+          var status = res.status || 'PASS';
+          badge.textContent = 'QA ' + status;
+          badge.className = 'lpe-qa ' + (status === 'FAIL' ? 'is-fail' : (status === 'WARN' ? 'is-warn' : 'is-pass'));
+          var findings = res.findings || [];
+          if (!box) return;
+          if (!findings.length) {
+            box.innerHTML = '<ul><li>All pre-launch checks passed.</li></ul>';
+            return;
+          }
+          box.innerHTML = '<ul>' + findings.slice(0, 8).map(function(f) {
+            return '<li><strong>' + esc(f.severity) + '</strong> · ' + esc(f.message) + '</li>';
+          }).join('') + '</ul>';
+        })
+        .withFailureHandler(function(err) {
+          badge.textContent = 'QA';
+          badge.className = 'lpe-qa is-fail';
+        })
+        .runPreLaunchQA(d.eventName, { checkDocs: false });
+    }
+
     function init() {
       render();
+      loadPreLaunchQa();
+      var editorCol = document.querySelector('.lpe-content');
+      if (editorCol) {
+        editorCol.addEventListener('input', scheduleLivePreview);
+        editorCol.addEventListener('change', scheduleLivePreview);
+      }
       if (STATE.data && STATE.data.settings) whenVisible('lpe-card-refs', loadRefLinks); else { var rc = document.getElementById('lpe-card-refs'); if (rc) rc.style.display = 'none'; }
 
       bindImageUpload('lpe-venue-image-input', 'lpe-venue-image-drop', 'venueImageUrl');

@@ -940,6 +940,12 @@ function init() {
     document.getElementById('lpAboutSken').parentNode.style.display = 'none';
     return;
   }
+  if (LP_DATA.lpStatus === 'draft') {
+    var draftBanner = document.createElement('div');
+    draftBanner.setAttribute('style', 'background:#fef3c7;color:#92400e;text-align:center;padding:10px 16px;font-family:Inter,sans-serif;font-size:14px;font-weight:600;');
+    draftBanner.textContent = 'Draft preview. This page is not on the public link yet.';
+    document.body.insertBefore(draftBanner, document.body.firstChild);
+  }
   renderHero();
   renderAboutEvent();
   renderSponsor();

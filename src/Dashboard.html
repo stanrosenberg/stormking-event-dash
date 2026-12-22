@@ -1832,6 +1832,8 @@ function getEditBaseUrl() { return _internalUrl || _baseUrl; }
 // ════════════════════════════════════════════
 
 var _addEventDefaults = {};
+var _wizardPresets = [];
+var _wizardClones = [];
 
 function openAddEventModal() {
   _nameManuallyEdited = false;
@@ -1842,6 +1844,8 @@ function openAddEventModal() {
   google.script.run
     .withSuccessHandler(function(opts) {
       _addEventDefaults = opts.defaults || {};
+      _wizardPresets = opts.presets || [];
+      _wizardClones = opts.cloneSources || [];
       renderAddEventForm(opts.types || [], opts.groups || []);
     })
     .withFailureHandler(function(err) {
@@ -1867,7 +1871,25 @@ function renderAddEventForm(types, groups) {
     groupList += '<option value="' + escHTML(groups[j]) + '">';
   }
 
+  var presetOpts = '<option value="blank">Blank event</option>';
+  for (var p = 0; p < _wizardPresets.length; p++) {
+    var preset = _wizardPresets[p];
+    presetOpts += '<option value="preset:' + escHTML(preset.id) + '">Format: ' + escHTML(preset.label) + '</option>';
+  }
+  var cloneOpts = '';
+  for (var c = 0; c < _wizardClones.length; c++) {
+    var src = _wizardClones[c];
+    var srcLabel = (src.eventDate ? src.eventDate + ' · ' : '') + src.eventName + (src.city ? ' · ' + src.city : '');
+    cloneOpts += '<option value="clone:' + src.row + '">Clone: ' + escHTML(srcLabel) + '</option>';
+  }
+  if (!cloneOpts) cloneOpts = '<option value="" disabled>No past events to clone</option>';
+
   var html =
+    '<div class="field-group">' +
+      '<label class="field-label">Start from</label>' +
+      '<select class="field-select" id="ae-start" onchange="onWizardStartChange()">' + presetOpts + cloneOpts + '</select>' +
+      '<div class="field-hint" id="ae-start-hint">A format preset creates the row, Drive folder, starter brief, and a structured landing draft. Clone copies layout only and strips the old sponsor, date, city, and Drive links.</div>' +
+    '</div>' +
     '<div style="display:flex;gap:0;margin-bottom:20px;border-radius:10px;overflow:hidden;border:1.5px solid #2d6a5a">' +
       '<button type="button" id="ae-mode-sponsored" onclick="setEventMode(\'sponsored\')" style="flex:1;padding:10px 0;font-size:13px;font-weight:700;font-family:inherit;border:none;cursor:pointer;background:#2d6a5a;color:#fff;transition:all 0.15s">Sponsored</button>' +
       '<button type="button" id="ae-mode-memberled" onclick="setEventMode(\'memberled\')" style="flex:1;padding:10px 0;font-size:13px;font-weight:700;font-family:inherit;border:none;cursor:pointer;background:#fff;color:#2d6a5a;transition:all 0.15s">Member-Led</button>' +
@@ -1975,6 +1997,30 @@ function renderAddEventForm(types, groups) {
     '</div>';
 
   document.getElementById('addEventFormBody').innerHTML = html;
+}
+
+function onWizardStartChange() {
+  var start = (document.getElementById('ae-start') || {}).value || 'blank';
+  var hint = document.getElementById('ae-start-hint');
+  var typeEl = document.getElementById('ae-type');
+  if (start.indexOf('preset:') === 0) {
+    var presetId = start.slice(7);
+    var preset = null;
+    for (var i = 0; i < _wizardPresets.length; i++) if (_wizardPresets[i].id === presetId) preset = _wizardPresets[i];
+    if (preset && typeEl) {
+      typeEl.value = preset.eventType;
+      onEventTypeChange();
+      var targetEl = document.getElementById('ae-target');
+      var goalEl = document.getElementById('ae-goal');
+      if (targetEl && !targetEl.value) targetEl.placeholder = preset.target + ' (preset)';
+      if (goalEl && !goalEl.value) goalEl.placeholder = preset.goal + ' (preset)';
+    }
+    if (hint) hint.textContent = 'Creates the Config row, a new Drive folder, a starter brief, and a ' + (preset ? preset.label : 'format') + ' landing draft. Nothing is copied from another event.';
+  } else if (start.indexOf('clone:') === 0) {
+    if (hint) hint.textContent = 'Copies the landing layout and RSVP question structure. Sponsor names, dates, cities, and every Drive, Doc, Sheet, and Form link are removed before the new draft is saved.';
+  } else if (hint) {
+    hint.textContent = 'Creates the row, folder, and brief, plus a short structured landing draft you can edit before publishing.';
+  }
 }
 
 function onEventTypeChange() {
@@ -2164,11 +2210,31 @@ function submitAddEvent() {
     rsvpGoal: parseInt(document.getElementById('ae-goal').value) || ''
   };
 
+  var start = (document.getElementById('ae-start') || {}).value || 'blank';
+  eventData.wizardMode = 'blank';
+  if (start.indexOf('preset:') === 0) {
+    eventData.wizardMode = 'preset';
+    eventData.presetId = start.slice(7);
+  } else if (start.indexOf('clone:') === 0) {
+    eventData.wizardMode = 'clone';
+    eventData.cloneFromRow = parseInt(start.slice(6), 10);
+    if (!eventData.cloneFromRow) {
+      btn.disabled = false;
+      btn.textContent = 'Create Event';
+      showToast('Choose an event to clone');
+      return;
+    }
+  }
+
   google.script.run
     .withSuccessHandler(function(result) {
       if (result.success) {
         closeAddEventModal();
-        showToast('Event created: ' + name + (result.copied && result.copied.length ? '. Started from the last ' + (eventData.eventType || 'event') + '\'s ' + result.copied.join(' and ') : ''));
+        var extra = '';
+        if (result.preflight && result.preflight.mismatches && result.preflight.mismatches.length) {
+          extra = ' Setup check: ' + result.preflight.mismatches[0];
+        }
+        showToast('Draft created: ' + name + extra);
         fetchDashboardData();
       } else {
         btn.disabled = false;
@@ -2181,7 +2247,7 @@ function submitAddEvent() {
       btn.textContent = 'Create Event';
       showToast('Error: ' + err.message);
     })
-    .addNewEvent(eventData);
+    .createEventWithWizard(eventData);
 }
 
 

@@ -244,7 +244,7 @@ function buildQaContext_() {
         slugOwners[slug].push(ev.row);
       }
 
-      var spList = splitSponsors_(ev.sponsors);
+      var spList = qaSplitSponsors_(ev.sponsors);
       for (var s = 0; s < spList.length; s++) {
         var sp = String(spList[s] || '').trim();
         if (sp.length >= 3 && !QA_STOP_SPONSORS_[sp.toLowerCase()]) {
@@ -291,7 +291,7 @@ function evaluateEventQa_(ev, ctx, checkDocs) {
 
   var ecEntry = ctx.eventContentMap[ev.eventName] || null;
   var content = ecEntry ? ecEntry.content : null;
-  var expectedDatePrefix = formatDatePrefix_(ev.eventDate); // e.g. "3/21"
+  var expectedDatePrefix = (typeof formatDatePrefix_ === 'function') ? formatDatePrefix_(ev.eventDate) : '';
 
   // -----------------------------------------------------------------------
   // CHECK 1: URL slug duplicates & typos (Col A vs Col W + known terms)
@@ -460,18 +460,22 @@ function evaluateEventQa_(ev, ctx, checkDocs) {
 
   if (combinedCopy.trim()) {
     var ownSponsors = {};
-    var mySp = splitSponsors_(ev.sponsors);
-    for (var ms = 0; ms < mySp.length; ms++) ownSponsors[mySp[ms].toLowerCase()] = true;
+    var ownSponsorIds = {};
+    var mySp = qaSplitSponsors_(ev.sponsors);
+    for (var ms = 0; ms < mySp.length; ms++) {
+      ownSponsors[mySp[ms].toLowerCase()] = true;
+      ownSponsorIds[qaSponsorIdentity_(mySp[ms])] = true;
+    }
 
-    var lowerCopy = combinedCopy.toLowerCase();
     var foreignSponsors = [];
     for (var spKey in ctx.allSponsors) {
       if (!ctx.allSponsors.hasOwnProperty(spKey)) continue;
-      if (ownSponsors[spKey]) continue;
-      if (spKey.length < 4) continue;
-      var reSp = new RegExp('\\b' + escapeQaRegex_(spKey) + '\\b', 'i');
-      if (reSp.test(lowerCopy)) {
-        foreignSponsors.push(ctx.allSponsors[spKey]);
+      var spName = ctx.allSponsors[spKey];
+      var spId = qaSponsorIdentity_(spName);
+      if (ownSponsors[spKey] || (spId && ownSponsorIds[spId])) continue;
+      if (spId.length < 4) continue;
+      if (sponsorMentionedInCopy_(spName, combinedCopy)) {
+        foreignSponsors.push(spName);
       }
     }
     if (foreignSponsors.length > 0) {
@@ -484,9 +488,9 @@ function evaluateEventQa_(ev, ctx, checkDocs) {
       for (var cKey in ctx.allCities) {
         if (!ctx.allCities.hasOwnProperty(cKey)) continue;
         if (cKey === ownCity || ownCity.indexOf(cKey) !== -1 || cKey.indexOf(ownCity) !== -1) continue;
-        if (cKey.length < 4) continue;
-        var reCity = new RegExp('\\b' + escapeQaRegex_(cKey) + '\\b', 'i');
-        if (reCity.test(lowerCopy)) {
+        if (qaCitiesAreSame_(cKey, ownCity)) continue;
+        if (cKey.length < 4 && qaSponsorIdentity_(cKey).length < 4) continue;
+        if (sponsorMentionedInCopy_(ctx.allCities[cKey], combinedCopy)) {
           foreignCities.push(ctx.allCities[cKey]);
         }
       }
@@ -502,7 +506,7 @@ function evaluateEventQa_(ev, ctx, checkDocs) {
   if (briefingLastUpdated && ecEntry && ecEntry.lastUpdated && briefingLastUpdated.getTime() > ecEntry.lastUpdated.getTime() + 60000) {
     add('WARN', 'stale', 'Briefing Doc was updated after Event Content was last generated — consider regenerating.');
   }
-  if (ev.lpDocIdA) {
+  if (ev.lpDocIdA && typeof CacheService !== 'undefined') {
     try {
       var lpCached = CacheService.getScriptCache().get('lp_doc_' + ev.lpDocIdA);
       if (lpCached && ecEntry && ecEntry.lastUpdated && (Date.now() - ecEntry.lastUpdated.getTime()) < 60000) {
@@ -570,6 +574,78 @@ function escapeQaRegex_(str) {
   return String(str || '').replace(/[.*+?^$()|[\]\\]/g, '\\$&');
 }
 
+function qaSplitSponsors_(raw) {
+  if (typeof splitSponsors_ === 'function') return splitSponsors_(raw);
+  if (!raw) return [];
+  return String(raw).split(/\s*[,|]\s*|\s+&\s+/).map(function(part) { return part.trim(); }).filter(Boolean);
+}
+
+var QA_TLD_TOKENS_ = { ai: true, io: true, com: true, co: true, app: true, net: true };
+
+/** "Peec.ai" and "Peec AI" share one identity. A single-token name is unchanged. */
+function qaSponsorTokens_(name) {
+  var tokens = String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  if (tokens.length > 1 && QA_TLD_TOKENS_[tokens[tokens.length - 1]]) tokens = tokens.slice(0, -1);
+  return tokens;
+}
+
+function qaSponsorIdentity_(name) {
+  return qaSponsorTokens_(name).join('');
+}
+
+/**
+ * Whole-phrase match that treats a hyphen as part of the word, so
+ * "full-funnel" does not count as the sponsor "Funnel".
+ */
+function sponsorMentionedInCopy_(name, copy) {
+  var tokens = qaSponsorTokens_(name);
+  if (!tokens.length) return false;
+  var body = tokens.map(escapeQaRegex_).join('[\\s.\\-]*');
+  var re = new RegExp('(^|[^A-Za-z0-9\\-])' + body + '(?=[^A-Za-z0-9\\-]|$)', 'i');
+  return re.test(String(copy || ''));
+}
+
+var QA_CITY_ALIASES_ = {
+  'nyc': ['new york', 'new york city', 'ny'],
+  'ny': ['nyc', 'new york', 'new york city'],
+  'new york': ['nyc', 'ny', 'new york city'],
+  'new york city': ['nyc', 'ny', 'new york'],
+  'sf': ['san francisco'],
+  'san francisco': ['sf'],
+  'la': ['los angeles'],
+  'los angeles': ['la'],
+  'vegas': ['las vegas'],
+  'las vegas': ['vegas']
+};
+
+function qaCityAliasSet_(city) {
+  var key = String(city || '').trim().toLowerCase();
+  var set = {};
+  if (!key) return set;
+  set[key] = true;
+  var aliases = QA_CITY_ALIASES_[key] || [];
+  for (var i = 0; i < aliases.length; i++) set[aliases[i]] = true;
+  return set;
+}
+
+function qaCitiesAreSame_(a, b) {
+  var left = String(a || '').trim().toLowerCase();
+  var right = String(b || '').trim().toLowerCase();
+  if (!left || !right) return false;
+  if (left === right) return true;
+  if (left.indexOf(right) !== -1 || right.indexOf(left) !== -1) return true;
+  var aliases = qaCityAliasSet_(left);
+  return !!aliases[right];
+}
+
+/** One added or removed character at the start or end (retail / etail), not a mid-word edit. */
+function isQaAffixExtension_(a, b) {
+  var longer = a.length >= b.length ? a : b;
+  var shorter = a.length >= b.length ? b : a;
+  if (longer.length !== shorter.length + 1) return false;
+  return longer.indexOf(shorter) === 0 || longer.indexOf(shorter) === longer.length - shorter.length;
+}
+
 function flattenStrings_(val) {
   if (!val) return '';
   if (typeof val === 'string') return val;
@@ -622,6 +698,7 @@ function detectSlugTypos_(eventName, displayName) {
       var ref = refTokens[r];
       if (Math.abs(tok.length - ref.length) > 1) continue;
       if (levenshtein_(tok, ref) === 1) {
+        if (isQaAffixExtension_(tok, ref)) continue;
         issues.push('"' + tok + '" looks like a typo for "' + ref + '"');
         break;
       }
@@ -704,4 +781,16 @@ function writePreLaunchQaResultsToSheet_(results, checkedAt) {
   if (out.length > 1) {
     sheet.getRange(2, 8, out.length - 1, 1).setWrap(true);
   }
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    qaSponsorTokens_: qaSponsorTokens_,
+    qaSponsorIdentity_: qaSponsorIdentity_,
+    sponsorMentionedInCopy_: sponsorMentionedInCopy_,
+    qaCitiesAreSame_: qaCitiesAreSame_,
+    isQaAffixExtension_: isQaAffixExtension_,
+    detectSlugTypos_: detectSlugTypos_,
+    evaluateEventQa_: evaluateEventQa_
+  };
 }
