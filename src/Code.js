@@ -1,4 +1,5 @@
 /**
+ * CV97: Cover picker, guest-list triage, archived events, hide-venue-until-confirmed, and per-event theme overrides. Public ?api=event / ?api=events expose theme, archived, and redacted venue fields. Header-matched Event Content / Config columns are created on write.
  * CV96: Public URL slugs are independent of Config Column A. Header-matched Slug and Legacy Aliases columns resolve ?event= / ?preview= / RSVP keys (Slug, then aliases, then Column A). The Event Wizard and Page basics can edit the slug and keep old keys as aliases. Read-only JSON: ?api=events, ?api=event, and POST api=rsvp for an external front-end.
  * CV95 (Stan, 2026-12-17): Member-led (Config Col Y) can hide sponsors on any event type; the "Member-led roundtable" label only shows on roundtables (LandingPage.html, WebsiteFeed.gs). refreshLandingPages() (MultiDay.gs) rebuilds landing pages after a direct sheet edit.
  * CV94 (Stan, 2026-12-17): multi-day events (MultiDay.gs, Event setup > Details > Event days): guests pick which days, capacity and waitlist per day, one calendar invite per day, per-day check-in. The RSVP Survey card lists the questions again with edit, move, delete and add, and saving questions refreshes the landing page.
@@ -36,7 +37,7 @@
 
 // Version stamp -- helps verify the deployed version matches the editor version.
 // Increment this every time you deploy a new version.
-var CODE_VERSION = 96;
+var CODE_VERSION = 97;
 
 // Re-seed the Slack webhook into Script Properties. The live value is already
 // stored there; this is only for re-setting it. The URL is a secret and must not
@@ -938,6 +939,10 @@ function doGetRoute_(e) {
     case 'runsheet':
       // 11/7: day-of run sheet (Workflow.gs). Staff only, internal link.
       return doGetRunSheet_(e, eventId);
+
+    case 'brandcover':
+      if (typeof serveBrandCover_ === 'function') return serveBrandCover_(e);
+      return HtmlService.createHtmlOutput('Cover not found');
 
     case 'ogimage':
       // Fallback OG image renderer (Phase 1 stub — final output ships in Phase 9).
@@ -2219,6 +2224,7 @@ function getEventsFromConfig_lite_() {
       lpConfig: lpConfigFromRowValues_(data[i])
     };
     if (typeof attachEventSlugFields_ === 'function') attachEventSlugFields_(liteEvent, data[i], headers);
+    if (typeof attachUxFieldsToLiteEvent_ === 'function') attachUxFieldsToLiteEvent_(liteEvent, data[i], headers);
     events.push(liteEvent);
   }
 
@@ -2394,6 +2400,7 @@ function getEventsFromConfig_() {
       isPast: false
     };
     if (typeof attachEventSlugFields_ === 'function') attachEventSlugFields_(fullEvent, data[i], headers);
+    if (typeof attachUxFieldsToLiteEvent_ === 'function') attachUxFieldsToLiteEvent_(fullEvent, data[i], headers);
     events.push(fullEvent);
   }
 
@@ -3381,6 +3388,7 @@ function submitRSVP(eventId, token, formData) {
     // included; a human promotes from the Approval Queue as seats open.
     var isWaitlistMode = (regStatus === 'waitlist');
     if (isWaitlistMode) { status = RSVP_STATUS.WAITLISTED; autoApproved = false; }
+    try { if (typeof applyRsvpModeOnSubmit_ === 'function') status = applyRsvpModeOnSubmit_(event, sheet, status); } catch (modeErr) { Logger.log('applyRsvpModeOnSubmit_: ' + modeErr.message); }
     // CV94: multi-day events (MultiDay.gs). A full day goes on that day's waitlist;
     // every picked day full means the whole request is Waitlisted.
     try { if (typeof mdApplyCapacityOnSubmit_ === 'function') status = mdApplyCapacityOnSubmit_(event, sheet, responseRow, status); } catch (mdErr) { Logger.log('mdApplyCapacityOnSubmit_: ' + mdErr.message); }
@@ -3458,10 +3466,15 @@ function submitRSVP(eventId, token, formData) {
     // CV73: waitlisted requests report 'pending' (so the standalone RSVP form,
     // which only knows pending/confirmed, shows its neutral card) plus a
     // waitlisted flag the landing page uses for its own copy.
+    var confirmedVenue = '';
+    try {
+      if (status === RSVP_STATUS.APPROVED) confirmedVenue = [event.venue, event.city].filter(Boolean).join(', ');
+    } catch (venueErr) { confirmedVenue = ''; }
     return {
       success: true,
       status: (status === RSVP_STATUS.APPROVED) ? 'confirmed' : 'pending',
-      waitlisted: status === RSVP_STATUS.WAITLISTED
+      waitlisted: status === RSVP_STATUS.WAITLISTED,
+      venue: confirmedVenue
     };
 
   } catch (e) {
@@ -3785,7 +3798,8 @@ function getAddEventOptions() {
       eventName: src.eventName,
       eventType: src.eventType || '',
       eventDate: src.eventDate || '',
-      city: src.city || ''
+      city: src.city || '',
+      archived: !!src.archived
     });
   }
   return {
@@ -5179,6 +5193,7 @@ function saveEventContent_(eventName, content) {
   } else {
     sheet.appendRow([eventName, contentJson, now]);
   }
+  try { if (typeof persistEventContentUxColumns_ === 'function') persistEventContentUxColumns_(eventName, content); } catch (uxErr) {}
   try { bustEventsCache_(); } catch (e) {}
 }
 
@@ -6363,7 +6378,9 @@ function getLandingData_(event, variant) {
 
   // Prefer LP columns already on the cached lite event. That avoids a second Config open.
   var lpFields = (event && event.lpConfig) ? event.lpConfig : (getLpConfigFields_(event.row) || {});
-  var content = getEventContent_(event.eventName) || {};
+  var content = (typeof readEventContentWithUxColumns_ === 'function')
+    ? (readEventContentWithUxColumns_(event.eventName) || {})
+    : (getEventContent_(event.eventName) || {});
 
   // Variant-aware asset selection. Falls back to variant A when variant B isn't set up yet.
   var lpDocId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
@@ -6456,6 +6473,9 @@ function getLandingData_(event, variant) {
     ogDescription = 'Private event for senior marketing execs, hosted by Storm King Exec Network.';
   }
   var ogFallbackUrl = (typeof getLpOgFallbackUrl_ === 'function') ? getLpOgFallbackUrl_() : '';
+  var heroFromContent = content.heroImageUrl || '';
+  if (heroFromContent && typeof publicHeroImageUrl_ === 'function') heroFromContent = publicHeroImageUrl_(event, content);
+  if (heroFromContent) venueImageUrl = heroFromContent;
   var ogImage = venueImageUrl || ogFallbackUrl || '';
   var ogLandingUrl = webApp + '?view=landing&event=' + slug + (variant === 'b' ? '&v=b' : '');
 
@@ -6465,7 +6485,7 @@ function getLandingData_(event, variant) {
   // reason as rsvpQuestionsForLp above. Never throws.
   var rsvpBrands = (typeof getLpRsvpBrands_ === 'function') ? getLpRsvpBrands_(event) : { names: [], total: 0 };
 
-  return {
+  var payload = {
     // Variant + URL building
     variant:            variant,
     webAppUrl:          webApp,
@@ -6571,6 +6591,24 @@ function getLandingData_(event, variant) {
     // request away then, so the LP shows "Requests open soon" instead of a form.
     rsvpOpen:             !!event.responseSheetUrl
   };
+
+  var ux = (typeof eventUxPublicFields_ === 'function') ? eventUxPublicFields_(event, content) : {};
+  payload.theme = ux.theme || null;
+  payload.eyebrowBadge = (ux.theme && ux.theme.eyebrowBadge) || content.eyebrowBadge || '';
+  payload.vibeNote = (ux.theme && ux.theme.vibeNote) || content.vibeNote || '';
+  payload.hideVenueUntilConfirmed = !!ux.hideVenueUntilConfirmed;
+  payload.rsvpMode = ux.rsvpMode || 'open';
+  payload.archived = !!ux.archived || !!event.archived;
+  payload.heroImageUrl = ux.heroImageUrl || payload.venueImageUrl || '';
+  payload.highlights = ux.highlights || ((typeof parseHighlights_ === 'function') ? parseHighlights_(content) : {
+    perkChips: [], timelineStops: [], inTheRoom: [], galleryImageUrls: []
+  });
+  if (payload.theme && payload.theme.ctaLabel) payload.ctaLabel = payload.theme.ctaLabel;
+  if (payload.theme && payload.theme.vibeNote) payload.ctaTension = payload.theme.vibeNote;
+  if (payload.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {
+    redactPublicVenue_(payload, event, content);
+  }
+  return payload;
 }
 
 
@@ -6596,7 +6634,9 @@ function getLandingEditorData_(event, variant) {
   if (!event) return null;
 
   var lpFields = getLpConfigFields_(event.row) || {};
-  var content = getEventContent_(event.eventName) || {};
+  var content = (typeof readEventContentWithUxColumns_ === 'function')
+    ? (readEventContentWithUxColumns_(event.eventName) || {})
+    : (getEventContent_(event.eventName) || {});
 
   var lpDocId = (variant === 'b' && lpFields.lpDocIdB) ? lpFields.lpDocIdB : lpFields.lpDocIdA;
   var editorStructured = (typeof landingUsesStructured_ === 'function') && landingUsesStructured_(content);
@@ -6685,7 +6725,8 @@ function getLandingEditorData_(event, variant) {
     // getLandingPageSettings_ lives in LandingPageSettings.gs.
     timeDisplay:          (event.startTime ? formatTimeForDisplay_(event.startTime) : '') +
                           (event.endTime ? ' \u2013 ' + formatTimeForDisplay_(event.endTime) : ''),
-    settings:             (typeof getLandingPageSettings_ === 'function') ? getLandingPageSettings_(event) : null
+    settings:             (typeof getLandingPageSettings_ === 'function') ? getLandingPageSettings_(event) : null,
+    ux:                   (typeof getEventUxEditorData === 'function') ? getEventUxEditorData(event.row) : null
   };
 }
 

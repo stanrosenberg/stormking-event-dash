@@ -264,6 +264,16 @@ function saveLandingPageBasics(eventRow, fields) {
 
     if (has('brandsOnLp') || has('brandsHide') || has('brandAllow') || has('featuredBrands')) { try { clearLpBrandCache(); } catch (cErr) {} }
     // Anything the website card shows invalidates the feed cache.
+    if (has('hideVenueUntilConfirmed') || has('rsvpMode') || has('themePreset') || has('accentColor') ||
+        has('surfaceColor') || has('eyebrowBadge') || has('ctaLabel') || has('vibeNote') || has('heroImageUrl') ||
+        has('perkChips') || has('timelineStops') || has('inTheRoom') || has('galleryImageUrls')) {
+      if (typeof saveEventUxFields_ === 'function') {
+        var uxSave = saveEventUxFields_(eventRow, fields);
+        if (uxSave && uxSave.success === false) return uxSave;
+        saved.push('page design');
+      }
+    }
+
     if (webChanged || saved.length) { try { clearWebsiteFeedCache_(); } catch (wErr) {} }
     try { refreshDashboardCache(); } catch (rErr) {}
     return { success: true, saved: saved };

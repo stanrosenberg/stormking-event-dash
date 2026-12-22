@@ -223,6 +223,28 @@ assert.deepStrictEqual(pb.sponsorSetupMismatches_('TBD', '3/21 Dinner', 'No part
 assert.strictEqual(pb.sponsorSetupMismatches_('Acme', 'Acme dinner', '').length, 0);
 assert.strictEqual(pb.sponsorSetupMismatches_('Acme', 'Untitled', 'no partner named').length, 1);
 
+var unknownTheme = qa.evaluateEventQa_(baseEvent({
+  eventName: 'cabana-preview',
+  slug: 'cabana-preview'
+}), qaContext({
+  slugOwners: { 'cabana-preview': [2] },
+  eventContentMap: {
+    'cabana-preview': { content: { themePreset: 'neon-rave', aboutEvent: 'Poolside welcome.' }, lastUpdated: null }
+  }
+}), false);
+assert.ok(findings(unknownTheme, 'theme').some(function (f) { return /allowlist/.test(f.message); }));
+
+var cabanaTheme = qa.evaluateEventQa_(baseEvent({
+  eventName: 'cabana-ok',
+  slug: 'cabana-ok'
+}), qaContext({
+  slugOwners: { 'cabana-ok': [2] },
+  eventContentMap: {
+    'cabana-ok': { content: { themePreset: 'cabana-pool-party', aboutEvent: 'Poolside welcome.', heroImageUrl: 'https://example.com/cabana.jpg' }, lastUpdated: null }
+  }
+}), false);
+assert.strictEqual(findings(cabanaTheme, 'theme').length, 0, JSON.stringify(findings(cabanaTheme, 'theme')));
+
 var sponsorless = qa.evaluateEventQa_(baseEvent({
   sponsors: '',
   eventName: 'sk-nyc-dinner',

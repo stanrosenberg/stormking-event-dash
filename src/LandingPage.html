@@ -167,6 +167,15 @@
 
     /* ══════════ Hero ══════════ */
     .sk-hero { background: var(--sk-deep); border-top: 4px solid var(--sk-sage); color: #fff; }
+    body[data-theme="cabana-pool-party"] { background: var(--sk-bg); }
+    body[data-theme="cabana-pool-party"] .sk-hero { border-top-color: #E8D7B8; }
+    body[data-theme="cabana-pool-party"] .sk-card { background: var(--sk-card); box-shadow: 0 10px 28px rgba(11, 45, 72, 0.08); }
+    body[data-theme="cabana-pool-party"] .sk-avatar.is-logo,
+    body[data-theme="flagship-party"] .sk-avatar.is-logo,
+    body[data-theme="editorial-dark"] .sk-avatar.is-logo,
+    body[data-theme="cabana-pool-party"] .sk-sponsor-logo,
+    body[data-theme="flagship-party"] .sk-sponsor-logo,
+    body[data-theme="editorial-dark"] .sk-sponsor-logo { background: #fff; }
     .sk-hero-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -227,6 +236,7 @@
     }
     .sk-avatar + .sk-avatar { margin-left: -12px; }
     .sk-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .sk-avatar.is-logo { background: #fff; border-color: #fff; }
     .sk-avatar.is-logo img { object-fit: contain; padding: 6px; }
     .sk-hosts-text { font-size: 15px; line-height: 1.45; color: var(--sk-on-dark); }
     .sk-hosts-text strong { color: #fff; font-weight: 700; }
@@ -344,7 +354,25 @@
       padding: 28px;
       display: flex; flex-direction: column; gap: 12px;
     }
+    .sk-highlights { padding: 28px 0 8px; }
+    .sk-chip-row, .sk-room-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+    .sk-chip, .sk-room-pill {
+      display: inline-flex; align-items: center;
+      background: #fff; color: var(--sk-deep);
+      border: 1px solid var(--sk-line); border-radius: 999px;
+      padding: 7px 12px; font-size: 13px; font-weight: 700;
+    }
+    .sk-timeline { display: grid; gap: 10px; margin: 0 0 18px; }
+    .sk-timeline-stop { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+    .sk-timeline-time { font-size: 13px; font-weight: 800; color: var(--sk-primary); }
+    .sk-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 8px; }
+    .sk-gallery img { width: 100%; height: 140px; object-fit: cover; border-radius: 14px; display: block; background: #fff; }
+    @media (max-width: 720px) {
+      .sk-gallery { grid-template-columns: 1fr; }
+      .sk-gallery img { height: 180px; }
+    }
     .sk-sponsor-logo {
+      background: #fff; border-radius: 12px; padding: 10px 14px;
       display: flex; align-items: center; justify-content: flex-start;
       height: 64px;
     }
@@ -662,6 +690,8 @@
     </div>
   </section>
 
+  <section class="sk-wrap sk-highlights" id="skHighlights" hidden aria-label="Event highlights"></section>
+
   <main class="sk-wrap sk-main" id="skMain">
 
     <!-- Request card (right column on desktop, after About on phones) -->
@@ -818,7 +848,13 @@ function regState(d) {
   return (s === 'waitlist' || s === 'closed') ? s : 'open';
 }
 // One place for the CTA wording so hero, header, bottom bar and form agree.
-function ctaLabel(d) { return regState(d) === 'waitlist' ? 'Join the waitlist' : 'Request a seat'; }
+function ctaLabel(d) {
+  if (regState(d) === 'waitlist') return 'Join the waitlist';
+  var custom = d && (d.ctaLabel || (d.theme && d.theme.ctaLabel));
+  if (custom && String(custom).trim() && String(custom).trim() !== 'Request a Seat') return String(custom).trim();
+  if (d && d.rsvpMode === 'request') return 'Request an invite';
+  return custom && String(custom).trim() ? String(custom).trim() : 'Request a seat';
+}
 function submitLabel(d) { return regState(d) === 'waitlist' ? 'Join the waitlist' : 'Submit request'; }
 // CV84: rsvpOpen is false while the event has no response sheet (server sends it).
 function rsvpsOpeningSoon(d) { return !!d && d.rsvpOpen === false && !isPastEvent(d) && regState(d) !== 'closed'; }
@@ -857,6 +893,7 @@ function joinNames(list) {
 }
 
 function directionsUrl(d) {
+  if (d && d.hideVenueUntilConfirmed) return '';
   var q = [d.venue, d.city].filter(function(x) { return x && x !== 'Virtual'; }).join(', ');
   return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
 }
@@ -958,7 +995,9 @@ function init() {
     draftBanner.textContent = 'Draft preview. This page is not on the public link yet.';
     document.body.insertBefore(draftBanner, document.body.firstChild);
   }
+  applyEventTheme(LP_DATA);
   renderHero();
+  renderHighlights();
   renderAboutEvent();
   renderSponsor();
   renderHostCard();
@@ -969,6 +1008,45 @@ function init() {
   renderShare();
   renderAboutSken();
   initStickyCta();
+}
+
+function highlightList(d) {
+  var h = (d && d.highlights) || {};
+  return {
+    perkChips: h.perkChips || [],
+    timelineStops: h.timelineStops || [],
+    inTheRoom: h.inTheRoom || [],
+    galleryImageUrls: h.galleryImageUrls || []
+  };
+}
+
+function renderHighlights() {
+  var wrap = document.getElementById('skHighlights');
+  if (!wrap) return;
+  var h = highlightList(LP_DATA);
+  var html = '';
+  if (h.perkChips.length) {
+    html += '<div class="sk-chip-row">' + h.perkChips.map(function(chip) {
+      return '<span class="sk-chip">' + escHTML(chip) + '</span>';
+    }).join('') + '</div>';
+  }
+  if (h.timelineStops.length) {
+    html += '<div class="sk-timeline">' + h.timelineStops.map(function(stop) {
+      return '<div class="sk-timeline-stop"><div class="sk-timeline-time">' + escHTML(stop.time) + '</div><div>' + escHTML(stop.label) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  if (h.inTheRoom.length) {
+    html += '<p class="sk-eyebrow">In the room</p><div class="sk-room-row">' + h.inTheRoom.map(function(pill) {
+      return '<span class="sk-room-pill">' + escHTML(pill) + '</span>';
+    }).join('') + '</div>';
+  }
+  if (h.galleryImageUrls.length) {
+    html += '<div class="sk-gallery">' + h.galleryImageUrls.map(function(url) {
+      return '<img src="' + escHTML(url) + '" alt="" loading="lazy" decoding="async">';
+    }).join('') + '</div>';
+  }
+  wrap.innerHTML = html;
+  wrap.hidden = !html;
 }
 
 // ──────── Hero ────────
@@ -983,7 +1061,36 @@ function pickHeroSubhead(d, h1Text) {
   return d.eventTopic;
 }
 
+function applyEventTheme(d) {
+  var theme = (d && d.theme) || {};
+  var root = document.documentElement;
+  if (theme.accentColor) {
+    root.style.setProperty('--sk-primary', theme.accentColor);
+    root.style.setProperty('--sk-sage', theme.accentColor);
+  }
+  if (theme.surfaceColor) root.style.setProperty('--sk-bg', theme.surfaceColor);
+  if (theme.heroColor) root.style.setProperty('--sk-deep', theme.heroColor);
+  if (theme.onHero) root.style.setProperty('--sk-on-dark', theme.onHero);
+  if (theme.cardColor) root.style.setProperty('--sk-card', theme.cardColor);
+  if (theme.lineColor) {
+    root.style.setProperty('--sk-line', theme.lineColor);
+    root.style.setProperty('--sk-line-soft', theme.lineColor);
+  }
+  if (theme.sandColor) {
+    root.style.setProperty('--sk-sage-light', theme.sandColor);
+    root.style.setProperty('--sk-tint', theme.sandColor);
+  }
+  if (theme.preset) document.body.setAttribute('data-theme', theme.preset);
+}
+
+function venueIsHidden(d) {
+  return !!(d && d.hideVenueUntilConfirmed);
+}
+
 function buildEyebrow(d) {
+  if (d && (d.eyebrowBadge || (d.theme && d.theme.eyebrowBadge))) {
+    return String(d.eyebrowBadge || d.theme.eyebrowBadge).trim();
+  }
   // CV95: Member-led hides sponsors on any event; only roundtables get the label.
   if (d.isMemberOnly && /roundtable/i.test(String(d.eventType || ''))) return 'Storm King Exec Network · Member-led roundtable';
   var type = String(d.eventType || '').trim();
@@ -1065,13 +1172,19 @@ function renderHero() {
       '<div class="sk-detail-main">Virtual · Google Meet</div>' +
       '<div class="sk-detail-sub">Link arrives with your calendar invite</div></div></li>';
   } else if (d.venue || d.city) {
-    var venueMain = d.venue
-      ? (d.venueWebsiteUrl ? '<a href="' + escHTML(d.venueWebsiteUrl) + '" target="_blank" rel="noopener">' + escHTML(d.venue) + '</a>' : escHTML(d.venue))
-      : escHTML(d.city);
-    var dir = directionsUrl(d);
+    var hiddenVenue = venueIsHidden(d);
+    var venueMain = hiddenVenue
+      ? escHTML(d.city || 'Location shared after confirmation')
+      : (d.venue
+        ? (d.venueWebsiteUrl ? '<a href="' + escHTML(d.venueWebsiteUrl) + '" target="_blank" rel="noopener">' + escHTML(d.venue) + '</a>' : escHTML(d.venue))
+        : escHTML(d.city));
+    var dir = hiddenVenue ? '' : directionsUrl(d);
     var subBits = [];
-    if (d.venue && d.city) subBits.push(escHTML(d.city));
-    if (dir) subBits.push('<a href="' + escHTML(dir) + '" target="_blank" rel="noopener">Directions</a>');
+    if (hiddenVenue) subBits.push('Exact venue shared after confirmation');
+    else {
+      if (d.venue && d.city) subBits.push(escHTML(d.city));
+      if (dir) subBits.push('<a href="' + escHTML(dir) + '" target="_blank" rel="noopener">Directions</a>');
+    }
     left += '<li class="sk-detail"><span class="sk-detail-ico">' + icon('pin') + '</span><div>' +
       '<div class="sk-detail-main">' + venueMain + '</div>' +
       (subBits.length ? '<div class="sk-detail-sub">' + subBits.join(' · ') + '</div>' : '') +
@@ -1120,7 +1233,7 @@ function renderHero() {
         ? 'Requests for this one are closed. Members hear about the next one first.'
         : rsvpsOpeningSoon(d)
           ? 'Requests open shortly. Check back soon.'
-          : (d.requiresApproval ? 'Small group by design. We review every request and confirm by email.' : '');
+          : (d.vibeNote || (d.theme && d.theme.vibeNote) || (d.requiresApproval ? 'Small group by design. We review every request and confirm by email.' : ''));
     if (note) left += '<p class="sk-hero-note">' + escHTML(note) + '</p>';
   }
 
@@ -1138,10 +1251,10 @@ function renderHero() {
       '<div class="sk-cover-dots">' + slides.map(function(u, i) {
         return '<button type="button" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : '') + ' data-i="' + i + '"></button>';
       }).join('') + '</div></div>' +
-      (d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
+      (!venueIsHidden(d) && d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
   } else if (slides.length === 1) {
     right = '<div class="sk-cover"><img src="' + escHTML(slides[0]) + '"' + lhSrcset(slides[0]) + ' fetchpriority="high" alt="' + escHTML(d.venue || 'Venue') + '">' +
-      (d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
+      (!venueIsHidden(d) && d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
   } else if (dt) {
     right = '<div class="sk-datetile" aria-hidden="true">' +
       '<div class="sk-datetile-month">' + escHTML(fmt(dt, { month: 'long' })) + '</div>' +
@@ -1152,6 +1265,7 @@ function renderHero() {
   document.getElementById('lpHero').innerHTML =
     '<div class="sk-wrap sk-hero-grid"><div class="sk-hero-left">' + left + '</div><div>' + right + '</div></div>';
   startCoverSlides();
+  renderHighlights();
 
   var hc = document.getElementById('skHeaderCta');
   if (hc) {
@@ -1312,6 +1426,12 @@ function renderVenue() {
   var d = LP_DATA;
   var wrap = document.getElementById('skVenue');
   var name = d.venue || '', desc = d.venueDescription || '', site = d.venueWebsiteUrl || '';
+  if (venueIsHidden(d)) {
+    wrap.style.display = '';
+    document.getElementById('lpVenueSection').innerHTML = '<p class="sk-eyebrow">The venue</p><div class="sk-card sk-venue"><div class="sk-venue-body"><h3 class="sk-venue-name">' +
+      escHTML(d.city || 'Location shared after confirmation') + '</h3><p class="sk-venue-meta">Exact venue shared after confirmation.</p></div></div>';
+    return;
+  }
   if (name === 'Virtual' || (!name && !d.venueImageUrl && !desc && !site)) { wrap.style.display = 'none'; return; }
   if (!desc && !site) { wrap.style.display = 'none'; return; } // name + photo are already in the hero
 
@@ -1548,7 +1668,7 @@ function handleLpSubmit() {
   google.script.run
     .withSuccessHandler(function(result) {
       if (result && result.success) {
-        showLpConfirmation(result.waitlisted ? 'waitlisted' : (result.status === 'pending' ? 'pending' : 'confirmed'));
+        showLpConfirmation(result.waitlisted ? 'waitlisted' : (result.status === 'pending' ? 'pending' : 'confirmed'), result);
       } else {
         btn.disabled = false;
         btn.textContent = submitLabel(d);
@@ -1620,7 +1740,7 @@ function startCoverSlides() {
   play();
 }
 
-function showLpConfirmation(status) {
+function showLpConfirmation(status, result) {
   var d = LP_DATA;
   var questions = d.questions || [];
   var firstName = '', email = '';
@@ -1676,7 +1796,9 @@ function showLpConfirmation(status) {
     if (d.eventDate) parts.push(formatDateLong(d.eventDate));
     if (timeLine(d)) parts.push(timeLine(d));
   }
-  if (d.venue) parts.push(d.venue === 'Virtual' ? 'Virtual (Google Meet)' : d.venue);
+  if (result && result.venue) parts.push(result.venue);
+  else if (d.hideVenueUntilConfirmed) parts.push(d.city || 'Exact venue shared after confirmation');
+  else if (d.venue) parts.push(d.venue === 'Virtual' ? 'Virtual (Google Meet)' : d.venue);
   html += '<div class="event-summary"><strong>' + escHTML(pickHeroTitle(d)) + '</strong><br>' + escHTML(parts.join(' · ')) + '</div></div>';
 
   document.getElementById('skRequestHead').innerHTML = '';

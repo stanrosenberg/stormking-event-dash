@@ -9,11 +9,17 @@ var api = require('../src/PublicApi.js');
 var slugs = require('../src/EventSlugs.js');
 var pb = require('../src/PageBuilder.js');
 var perf = require('../src/Perf.js');
+var ux = require('../src/EventUx.js');
 
 global.canonicalEventSlug_ = slugs.canonicalEventSlug_;
 global.landingPublishStatus_ = pb.landingPublishStatus_;
 global.eventHasSponsors_ = pb.eventHasSponsors_;
 global.perfValueFitsCache_ = perf.perfValueFitsCache_;
+global.serializeTheme_ = ux.serializeTheme_;
+global.publicHeroImageUrl_ = ux.publicHeroImageUrl_;
+global.redactPublicVenue_ = ux.redactPublicVenue_;
+global.eventIsArchived_ = ux.eventIsArchived_;
+global.overlayEventContentColumns_ = ux.overlayEventContentColumns_;
 
 var driveCalls = 0;
 function boom(name) {
@@ -107,7 +113,11 @@ global.SpreadsheetApp = {
         sheetReads++;
         return {
           getLastRow: function () { return eventContentRows.length + 1; },
-          getRange: function () {
+          getLastColumn: function () { return 2; },
+          getRange: function (row) {
+            if (row === 1) {
+              return { getValues: function () { return [['Event Name', 'Content JSON']]; } };
+            }
             return { getValues: function () { return eventContentRows; } };
           }
         };
@@ -168,10 +178,13 @@ assert.strictEqual(sheetReads, 0);
 var dinner = injected.events.filter(function (ev) { return ev.slug === 'acme-nyc-dinner'; })[0];
 assert.ok(dinner);
 assert.deepStrictEqual(Object.keys(dinner).sort(), [
-  'capacity', 'city', 'date', 'dateDisplay', 'displayName', 'eventKey',
-  'heroImageUrl', 'slug', 'sponsorFree', 'sponsors', 'summary', 'time',
-  'venue', 'venueAddress'
+  'archived', 'capacity', 'city', 'date', 'dateDisplay', 'displayName', 'eventKey',
+  'heroImageUrl', 'hideVenueUntilConfirmed', 'rsvpMode', 'slug', 'sponsorFree',
+  'sponsors', 'summary', 'theme', 'time', 'venue', 'venueAddress'
 ]);
+assert.strictEqual(dinner.archived, false);
+assert.strictEqual(dinner.hideVenueUntilConfirmed, false);
+assert.ok(dinner.theme && dinner.theme.preset);
 assert.strictEqual(dinner.heroImageUrl, 'https://example.com/hero.jpg');
 assert.strictEqual(dinner.venueAddress, '123 Main St');
 assert.strictEqual(dinner.sponsorFree, false);

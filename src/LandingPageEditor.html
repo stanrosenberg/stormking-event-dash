@@ -659,6 +659,7 @@
   <!-- CV73: jump bar to every card -->
   <nav class="lpe-jump" aria-label="Jump to section">
     <a href="#lpe-card-basics">Basics</a>
+    <a href="#lpe-card-design">Design</a>
     <a href="#lpe-card-registration">Registration</a>
     <a href="#lpe-card-about">About</a>
     <a href="#lpe-card-website">Website</a>
@@ -763,6 +764,111 @@
       </div>
       <div class="lpe-card-actions">
         <button type="button" class="lpe-btn-primary" id="lpe-b-save" onclick="saveBasics()">Save page basics</button>
+      </div>
+    </div>
+
+    <!-- ── Cover, social preview, theme, venue privacy ── -->
+    <div class="lpe-card" id="lpe-card-design">
+      <h2>Cover, share preview, and design</h2>
+      <div class="lpe-card-sub">Upload a cover or pick a Storm King brand cover. The share card updates as you type. Theme colors apply on the live page and in the public events API.</div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-cover-drop">Cover image</label>
+        <div class="lpe-drop" id="lpe-cover-drop" onclick="document.getElementById('lpe-cover-input').click()">
+          <div>Drop a cover, or click to upload</div>
+          <div class="lpe-drop-hint">JPG, PNG, WEBP, or GIF. 5 MB max. Saved to this event's Drive folder.</div>
+        </div>
+        <input type="file" id="lpe-cover-input" accept="image/jpeg,image/png,image/webp,image/gif" style="display:none">
+      </div>
+      <div class="lpe-field">
+        <span class="lpe-field-label">Storm King Brand Cover Library</span>
+        <div id="lpe-cover-library" class="lpe-pills" style="display:flex;flex-wrap:wrap;gap:8px"></div>
+      </div>
+
+      <div class="lpe-field">
+        <span class="lpe-field-label">Social link preview</span>
+        <div id="lpe-social-preview" style="border:1px solid #DCE2D3;border-radius:12px;overflow:hidden;max-width:420px;background:#fff">
+          <div id="lpe-social-image" style="height:160px;background:#17453F center/cover no-repeat"></div>
+          <div style="padding:12px 14px">
+            <div id="lpe-social-title" style="font-weight:700;color:#17453F"></div>
+            <div id="lpe-social-meta" style="font-size:12px;color:#5E6B69;margin-top:4px"></div>
+            <div id="lpe-social-desc" style="font-size:13px;color:#3B4746;margin-top:6px"></div>
+          </div>
+        </div>
+        <div class="lpe-help">How this event should look when the link is shared in Slack, LinkedIn, or iMessage.</div>
+      </div>
+
+      <div class="lpe-grid-2">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-theme-preset">Theme preset</label>
+          <select class="lpe-input" id="lpe-theme-preset" onchange="onThemePresetChange()">
+            <option value="classic">Storm King Classic</option>
+            <option value="flagship-party">Flagship party</option>
+            <option value="editorial-dark">Editorial dark</option>
+            <option value="warm-dinner">Warm dinner</option>
+            <option value="cabana-pool-party">Cabana Pool Party</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-rsvp-mode">RSVP mode</label>
+          <select class="lpe-input" id="lpe-rsvp-mode" onchange="markFieldDirty(this); refreshSocialPreview()">
+            <option value="open">Open RSVP</option>
+            <option value="request">Request to Attend</option>
+            <option value="auto-waitlist">Auto-Waitlist at Capacity</option>
+          </select>
+        </div>
+      </div>
+      <div class="lpe-grid-2">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-accent-color">Accent color</label>
+          <input type="color" class="lpe-input" id="lpe-accent-color" value="#225C53" oninput="markFieldDirty(this); refreshSocialPreview(); refreshLiveThemePreview()">
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-surface-color">Surface / background</label>
+          <input type="color" class="lpe-input" id="lpe-surface-color" value="#F3F4EE" oninput="markFieldDirty(this); refreshSocialPreview(); refreshLiveThemePreview()">
+        </div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-eyebrow">Custom eyebrow badge</label>
+        <input type="text" class="lpe-input" id="lpe-eyebrow" placeholder="SHOPTALK 2027 • WELCOME PARTY" oninput="markFieldDirty(this); refreshSocialPreview()">
+      </div>
+      <div class="lpe-grid-2">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-cta-label">CTA button label</label>
+          <input type="text" class="lpe-input" id="lpe-cta-label" placeholder="Claim Your Spot" oninput="markFieldDirty(this); refreshSocialPreview()">
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-vibe-note">Highlight / vibe note</label>
+          <input type="text" class="lpe-input" id="lpe-vibe-note" placeholder="Game on, ShopTalk" oninput="markFieldDirty(this); refreshSocialPreview()">
+        </div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-check"><input type="checkbox" id="lpe-hide-venue" onchange="markFieldDirty(this)"> Hide exact venue until confirmed</label>
+        <div class="lpe-help">Public pages and the events API show city or area only. The dashboard and confirmation keep the full venue.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-perk-chips">Perk chips</label>
+        <textarea class="lpe-textarea" id="lpe-perk-chips" style="min-height:70px" placeholder="Private Poolside Cabana, Craft Cocktails &amp; Bites, Curated Brand Leaders, Drop-In Between Sessions" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional. Comma- or line-separated short perks. Leave blank to hide.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-timeline">Timeline stops</label>
+        <textarea class="lpe-textarea" id="lpe-timeline" style="min-height:80px" placeholder="11:00 AM | Cabana Opens&#10;1:00 PM | Poolside Bites&#10;3:00 PM | Sunset Toast" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional. One line each: Time | Label.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-in-the-room">In the room</label>
+        <textarea class="lpe-textarea" id="lpe-in-the-room" style="min-height:70px" placeholder="Brand Founders, VPs of Ecommerce, Heads of Retention" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional social-proof pills. Comma- or line-separated.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-gallery-urls">Gallery image URLs</label>
+        <textarea class="lpe-textarea" id="lpe-gallery-urls" style="min-height:70px" placeholder="https://example.com/cabana-1.jpg&#10;https://example.com/cabana-2.jpg" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional. Two or three public http(s) image URLs, one per line. Other URLs are ignored.</div>
+      </div>
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="saveDesign()">Save design</button>
       </div>
     </div>
 
@@ -2371,6 +2477,7 @@
       var reg = st.registrationStatus || 'open';
       var regEl = document.getElementById('lpe-reg-' + reg);
       if (regEl) regEl.checked = true;
+      renderDesignCard(d);
 
       document.getElementById('lpe-brands-on').checked = st.brandsOnLp !== 'no';
       var hide = document.getElementById('lpe-brands-hide');
@@ -2526,6 +2633,152 @@
         '<div class="lpe-help" style="margin-top:6px">Wrong call on a real brand? Add it to "Always count these as brands" below.</div></div>';
     }
 
+    function renderDesignCard(d) {
+      var ux = (d && d.ux && d.ux.fields) ? d.ux.fields : {};
+      var covers = (d && d.ux && d.ux.covers) || [];
+      var lib = document.getElementById('lpe-cover-library');
+      if (lib) {
+        lib.innerHTML = covers.map(function(c) {
+          return '<button type="button" class="lpe-chip" data-cover="' + escAttr(c.id) + '" title="' + escAttr(c.label) + '">' + esc(c.label) + '</button>';
+        }).join('') || '<span class="lpe-help">Brand covers load with the editor.</span>';
+      }
+      var setVal = function(id, value) {
+        var el = document.getElementById(id);
+        if (el && el.dataset.dirty !== '1') el.value = value || '';
+      };
+      setVal('lpe-theme-preset', ux.themePreset || 'classic');
+      setVal('lpe-rsvp-mode', ux.rsvpMode || 'open');
+      setVal('lpe-accent-color', ux.accentColor || '#225C53');
+      setVal('lpe-surface-color', ux.surfaceColor || '#F3F4EE');
+      setVal('lpe-eyebrow', ux.eyebrowBadge || '');
+      setVal('lpe-cta-label', ux.ctaLabel || d.ctaLabel || '');
+      setVal('lpe-vibe-note', ux.vibeNote || '');
+      setVal('lpe-perk-chips', ux.perkChips || '');
+      setVal('lpe-timeline', ux.timelineStops || '');
+      setVal('lpe-in-the-room', ux.inTheRoom || '');
+      setVal('lpe-gallery-urls', ux.galleryImageUrls || '');
+      var hide = document.getElementById('lpe-hide-venue');
+      if (hide && hide.dataset.dirty !== '1') hide.checked = !!ux.hideVenueUntilConfirmed;
+      refreshSocialPreview();
+      refreshLiveThemePreview();
+    }
+
+    function onThemePresetChange() {
+      var preset = (document.getElementById('lpe-theme-preset') || {}).value || 'classic';
+      markFieldDirty(document.getElementById('lpe-theme-preset'));
+      var presets = {
+        classic: ['#225C53', '#F3F4EE'],
+        'flagship-party': ['#FF4D2E', '#0E0B12'],
+        'editorial-dark': ['#C9A227', '#121614'],
+        'warm-dinner': ['#B85C38', '#F6EFE6'],
+        'cabana-pool-party': ['#0E7490', '#F0F7FC']
+      };
+      if (presets[preset]) {
+        document.getElementById('lpe-accent-color').value = presets[preset][0];
+        document.getElementById('lpe-surface-color').value = presets[preset][1];
+      }
+      refreshSocialPreview();
+      refreshLiveThemePreview();
+    }
+
+    function refreshSocialPreview() {
+      var d = STATE.data || {};
+      var title = ((document.getElementById('lpe-b-externalEventName') || {}).value || d.externalEventName || d.eventName || 'Storm King Event');
+      var date = ((document.getElementById('lpe-b-eventDate') || {}).value || d.eventDate || '');
+      var city = ((document.getElementById('lpe-b-city') || {}).value || d.city || '');
+      var desc = ((document.getElementById('lpe-about-event') || {}).value || d.aboutEvent || d.eventTopic || '');
+      desc = String(desc).replace(/\s+/g, ' ').trim();
+      if (desc.length > 140) desc = desc.substring(0, 137) + '...';
+      var img = (d.ux && d.ux.fields && d.ux.fields.heroImageUrl) || d.venueImageUrl || '';
+      var imgEl = document.getElementById('lpe-social-image');
+      if (imgEl) imgEl.style.backgroundImage = img ? ('url("' + img.replace(/"/g, '') + '")') : '';
+      var t = document.getElementById('lpe-social-title'); if (t) t.textContent = title;
+      var m = document.getElementById('lpe-social-meta'); if (m) m.textContent = [date, city].filter(Boolean).join(' · ');
+      var ds = document.getElementById('lpe-social-desc'); if (ds) ds.textContent = desc || 'Private event for senior leaders.';
+    }
+
+    function refreshLiveThemePreview() {
+      var frame = document.getElementById('lpe-preview-frame') || document.querySelector('iframe');
+      var accent = (document.getElementById('lpe-accent-color') || {}).value;
+      var surface = (document.getElementById('lpe-surface-color') || {}).value;
+      try {
+        if (frame && frame.contentDocument && frame.contentDocument.documentElement) {
+          if (accent) frame.contentDocument.documentElement.style.setProperty('--sk-primary', accent);
+          if (surface) frame.contentDocument.documentElement.style.setProperty('--sk-bg', surface);
+        }
+      } catch (e) {}
+    }
+
+    function saveDesign() {
+      var fields = {
+        themePreset: (document.getElementById('lpe-theme-preset') || {}).value || 'classic',
+        rsvpMode: (document.getElementById('lpe-rsvp-mode') || {}).value || 'open',
+        accentColor: (document.getElementById('lpe-accent-color') || {}).value || '',
+        surfaceColor: (document.getElementById('lpe-surface-color') || {}).value || '',
+        eyebrowBadge: ((document.getElementById('lpe-eyebrow') || {}).value || '').trim(),
+        ctaLabel: ((document.getElementById('lpe-cta-label') || {}).value || '').trim(),
+        vibeNote: ((document.getElementById('lpe-vibe-note') || {}).value || '').trim(),
+        hideVenueUntilConfirmed: !!(document.getElementById('lpe-hide-venue') || {}).checked,
+        perkChips: ((document.getElementById('lpe-perk-chips') || {}).value || '').trim(),
+        timelineStops: ((document.getElementById('lpe-timeline') || {}).value || '').trim(),
+        inTheRoom: ((document.getElementById('lpe-in-the-room') || {}).value || '').trim(),
+        galleryImageUrls: ((document.getElementById('lpe-gallery-urls') || {}).value || '').trim()
+      };
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            showToast('Design saved');
+            reloadEditorData();
+          } else showToast('Save failed: ' + ((res && res.error) || 'unknown'), true);
+        })
+        .withFailureHandler(function(err) { showToast('Save failed: ' + err.message, true); })
+        .saveEventUxFromEditor(STATE.eventRow, fields);
+    }
+
+    function bindCoverUpload() {
+      var input = document.getElementById('lpe-cover-input');
+      var drop = document.getElementById('lpe-cover-drop');
+      if (!input || input.dataset.bound === '1') return;
+      input.dataset.bound = '1';
+      input.addEventListener('change', function() {
+        if (input.files && input.files[0]) uploadCoverFile(input.files[0]);
+        input.value = '';
+      });
+      if (drop) {
+        drop.addEventListener('dragover', function(ev) { ev.preventDefault(); });
+        drop.addEventListener('drop', function(ev) {
+          ev.preventDefault();
+          if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0]) uploadCoverFile(ev.dataTransfer.files[0]);
+        });
+      }
+      document.addEventListener('click', function(e) {
+        var btn = e.target.closest && e.target.closest('[data-cover]');
+        if (!btn) return;
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.success) { showToast('Brand cover applied'); reloadEditorData(); }
+            else showToast((res && res.error) || 'Could not apply that cover', true);
+          })
+          .withFailureHandler(function(err) { showToast(err.message, true); })
+          .applyBrandCover(STATE.eventRow, btn.getAttribute('data-cover'));
+      });
+    }
+
+    function uploadCoverFile(file) {
+      if (!file) return;
+      if (!/^image\/(jpeg|png|webp|gif)$/i.test(file.type || '')) { showToast('Use a JPG, PNG, WEBP, or GIF.', true); return; }
+      if (file.size > 5 * 1024 * 1024) { showToast('Cover images must be 5 MB or smaller.', true); return; }
+      fileToBase64(file).then(function(b64) {
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (res && res.success) { showToast('Cover uploaded'); reloadEditorData(); }
+            else showToast((res && res.error) || 'Upload failed', true);
+          })
+          .withFailureHandler(function(err) { showToast(err.message, true); })
+          .uploadEventCover(STATE.eventRow, b64, file.name, file.type);
+      });
+    }
+
     function saveBasics() {
       var d = STATE.data || {};
       var cur = basicsCurrent(d);
@@ -2672,10 +2925,18 @@
       var date = fieldVal('lpe-b-eventDate', d.eventDate || '');
       var city = fieldVal('lpe-b-city', d.city || '');
       var venue = fieldVal('lpe-b-venue', d.venue || '');
+      var hideVenue = !!(document.getElementById('lpe-hide-venue') || {}).checked;
+      if (hideVenue) venue = city ? (city + ' · venue after confirmation') : 'Venue after confirmation';
       var about = fieldVal('lpe-about-event', d.aboutEvent || '');
       var host = fieldVal('lpe-b-host', d.host || '');
       var sponsors = fieldVal('lpe-b-sponsors', d.sponsors || '');
       var meta = [date, city, venue].filter(Boolean).join(' · ');
+      var eyebrow = ((document.getElementById('lpe-eyebrow') || {}).value || '').trim();
+      var cta = ((document.getElementById('lpe-cta-label') || {}).value || d.ctaLabel || 'Request a Seat');
+      var vibe = ((document.getElementById('lpe-vibe-note') || {}).value || d.ctaTension || 'Small group by design');
+      var accent = ((document.getElementById('lpe-accent-color') || {}).value || '#225C53');
+      var surface = ((document.getElementById('lpe-surface-color') || {}).value || '#F3F4EE');
+      box.style.background = surface;
       var credit = [];
       if (sponsors && !/^(tbd|tba|none|n\/?a|storm king)$/i.test(sponsors)) credit.push('Sponsored by ' + sponsors);
       if (host) credit.push('Host ' + host);
@@ -2687,14 +2948,35 @@
         sponsorBlocks += '<p class="lp-about" style="margin-top:12px">' + esc(areas[i].value) + '</p>';
       }
       box.innerHTML = draft +
+        (eyebrow ? '<p class="lp-meta" style="letter-spacing:.12em;text-transform:uppercase;color:' + escAttr(accent) + '">' + esc(eyebrow) + '</p>' : '') +
         '<h3>' + esc(headline || 'Untitled') + '</h3>' +
         (topic ? '<p class="lp-meta">' + esc(topic) + '</p>' : '') +
         (meta ? '<p class="lp-meta">' + esc(meta) + '</p>' : '') +
         (credit.length ? '<p class="lp-meta">' + esc(credit.join(' · ')) + '</p>' : '') +
         '<div class="lp-about">' + esc(about || 'About copy shows here as you type.') + '</div>' +
         sponsorBlocks +
-        '<div class="lp-cta">' + esc(d.ctaLabel || 'Request a Seat') + '</div>' +
-        '<p class="lp-meta" style="margin-top:8px">' + esc(d.ctaTension || 'Small group by design') + '</p>';
+        '<div class="lp-cta" style="background:' + escAttr(accent) + '">' + esc(cta) + '</div>' +
+        '<p class="lp-meta" style="margin-top:8px">' + esc(vibe) + '</p>' +
+        previewHighlightsHtml_();
+    }
+
+    function previewHighlightsHtml_() {
+      var chips = String((document.getElementById('lpe-perk-chips') || {}).value || '').split(/[\n,]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+      var room = String((document.getElementById('lpe-in-the-room') || {}).value || '').split(/[\n,]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+      var stops = String((document.getElementById('lpe-timeline') || {}).value || '').split(/\n+/).map(function(line) {
+        var sep = line.indexOf('|');
+        if (sep < 0) return null;
+        var time = line.substring(0, sep).trim();
+        var label = line.substring(sep + 1).trim();
+        return (time && label) ? { time: time, label: label } : null;
+      }).filter(Boolean);
+      var urls = String((document.getElementById('lpe-gallery-urls') || {}).value || '').split(/[\n,]+/).map(function(s) { return s.trim(); }).filter(function(u) { return /^https?:\/\//i.test(u); }).slice(0, 3);
+      var html = '';
+      if (chips.length) html += '<div class="lp-meta" style="margin-top:10px">' + chips.map(esc).join(' · ') + '</div>';
+      if (stops.length) html += stops.map(function(s) { return '<p class="lp-meta">' + esc(s.time) + ' · ' + esc(s.label) + '</p>'; }).join('');
+      if (room.length) html += '<div class="lp-meta">In the room: ' + room.map(esc).join(' · ') + '</div>';
+      if (urls.length) html += '<div style="display:flex;gap:6px;margin-top:8px">' + urls.map(function(u) { return '<img src="' + escAttr(u) + '" alt="" style="width:72px;height:48px;object-fit:cover;border-radius:8px;background:#fff">'; }).join('') + '</div>';
+      return html;
     }
 
     function scheduleLivePreview() { paintLivePreview(); }
@@ -2830,6 +3112,7 @@
       }
       if (STATE.data && STATE.data.settings) whenVisible('lpe-card-refs', loadRefLinks); else { var rc = document.getElementById('lpe-card-refs'); if (rc) rc.style.display = 'none'; }
 
+      bindCoverUpload();
       bindImageUpload('lpe-venue-image-input', 'lpe-venue-image-drop', 'venueImageUrl');
       document.getElementById('lpe-gallery-input').addEventListener('change', function(ev) { uploadGalleryFiles(ev.target.files); });
       bindImageUpload('lpe-host-headshot-input', 'lpe-host-headshot-drop', 'hostHeadshotUrl');

@@ -25,7 +25,7 @@ function buildWebsiteEvents_() {
   var today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   var base = getWebAppUrl().split('?')[0];
   var events = getEventsFromConfig_lite_().filter(function (ev) {
-    return ev.publishToWebsite && ev.eventDate && ev.eventDate >= today;
+    return ev.publishToWebsite && ev.eventDate && ev.eventDate >= today && !ev.archived;
   });
   events.sort(function (a, b) { return a.eventDate < b.eventDate ? -1 : a.eventDate > b.eventDate ? 1 : 0; });
 
@@ -47,7 +47,7 @@ function buildWebsiteEvents_() {
       dateLong: Utilities.formatDate(d, Session.getScriptTimeZone(), 'EEEE, MMMM d'),
       time: time,
       city: virtual ? 'Virtual' : (ev.city || ''),
-      venue: virtual ? 'Virtual' : (ev.venue || ''),
+      venue: virtual ? 'Virtual' : ((typeof hideVenueUntilConfirmed_ === 'function' && hideVenueUntilConfirmed_(ev, {})) ? (ev.city || '') : (ev.venue || '')),
       hosts: ev.isMemberOnly ? (ev.host || '') : [cleanSponsors_(ev.sponsors), ev.host].filter(function (x) { return x; }).join(' + '),
       audience: ev.audience || '',
       blurb: String(ev.websiteBlurb || ev.eventTopic || '').trim(),
