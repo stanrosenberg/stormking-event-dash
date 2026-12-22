@@ -1,0 +1,174 @@
+<!-- BrandStyles.html — shared CSS variables + base styles.
+     Included via <?!= include_('BrandStyles') ?> in <head>.
+     Morgan's Summit LP is the canonical source for hex values. -->
+<style>
+  :root {
+    --sken-green-deep:  #244d48;
+    --sken-green-mid:   #628c7c;
+    --sken-green-light: #639d96;
+    --sken-sage:        #adb697;
+    --sken-cream:       #e6e2d8;
+    --sken-white:       #ffffff;
+    --sken-text-dark:   #1a2e2b;
+    --sken-text-mid:    #3d5c57;
+    --sken-radius:      12px;
+    --sken-font-serif:  'Georgia', 'Times New Roman', serif;
+    --sken-font-sans:   'Helvetica Neue', 'Helvetica', Arial, sans-serif;
+    --sken-shadow-sm:   0 2px 8px rgba(36, 77, 72, 0.08);
+    --sken-shadow-md:   0 4px 16px rgba(36, 77, 72, 0.12);
+    --sken-shadow-lg:   0 8px 28px rgba(36, 77, 72, 0.18);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body.sken {
+    font-family: var(--sken-font-sans);
+    color: var(--sken-text-dark);
+    background: var(--sken-cream);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+
+  /* Global serif family for headings; color is deliberately NOT set here so
+     dark-surface heroes (white text) and cream-surface sections (dark text)
+     can each own their own heading color without specificity fights.
+     Body text inherits --sken-text-dark from body.sken above. */
+  body.sken h1, body.sken h2, body.sken h3,
+  body.sken .sken-serif {
+    font-family: var(--sken-font-serif);
+  }
+
+  /* Default link style for cream-body content. Kept at specificity (0,1,1)
+     — matching .sken-nav a / .sken-footer a — so dark-surface overrides
+     win via source order instead of a specificity fight. */
+  .sken a {
+    color: var(--sken-green-deep);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .sken a:hover { color: var(--sken-green-mid); }
+
+  /* ──────── Nav band (shared BrandHeader) ──────── */
+  /* The Storm King logo PNG is a square canvas with a lot of transparent padding
+     around the visible mark. We render the <img> taller than we want the band
+     to be, then use negative vertical margins on the logo to "absorb" the
+     transparent padding so the nav band itself stays compact. Works with the
+     centered flex layout because the negative margin only affects how much
+     vertical space the logo asks for in the flex line, not its own rendering.
+     If/when the PNG is re-exported cropped tight, drop the negative margin and
+     pick a sane height. */
+  .sken-nav {
+    background: var(--sken-green-deep);
+    color: var(--sken-white);
+    padding: 4px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+  .sken-nav a { color: var(--sken-white); text-decoration: none; display: inline-flex; align-items: center; }
+  .sken-nav a:hover { color: var(--sken-cream); text-decoration: none; }
+  .sken-logo {
+    display: block;
+    height: 360px;
+    width: auto;
+    max-width: 100%;
+    margin: -130px 0;
+  }
+  @media (max-width: 640px) {
+    .sken-nav { padding: 4px 18px; }
+    .sken-logo { height: 252px; margin: -92px 0; }
+  }
+
+  /* ──────── Footer band (shared BrandFooter) ──────── */
+  .sken-footer {
+    background: var(--sken-green-deep);
+    color: var(--sken-white);
+    padding: 32px 32px 28px;
+    font-family: var(--sken-font-sans);
+    font-size: 13px;
+    text-align: center;
+    margin-top: 48px;
+  }
+  .sken-footer a {
+    color: var(--sken-white);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: rgba(255, 255, 255, 0.55);
+    text-decoration-thickness: 1px;
+  }
+  .sken-footer a:hover {
+    color: var(--sken-white);
+    text-decoration-color: var(--sken-white);
+  }
+  .sken-footer-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .sken-footer-sep {
+    display: inline-block;
+    color: var(--sken-white);
+    opacity: 0.55;
+    font-size: 13px;
+  }
+  .sken-footer-links { display: flex; align-items: center; gap: 16px; }
+  .sken-footer-copy { color: var(--sken-white); }
+  .sken-footer-icon {
+    width: 18px; height: 18px; vertical-align: middle;
+    fill: var(--sken-white);
+  }
+
+  /* ──────── Utility buttons ──────── */
+  .sken-btn {
+    display: inline-block;
+    padding: 14px 28px;
+    background: var(--sken-green-deep);
+    color: var(--sken-white);
+    border: none;
+    border-radius: var(--sken-radius);
+    font-family: var(--sken-font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  .sken-btn:hover { background: var(--sken-green-mid); color: var(--sken-white); text-decoration: none; }
+  .sken-btn:active { transform: translateY(1px); }
+  .sken-btn-secondary {
+    background: transparent;
+    color: var(--sken-green-deep);
+    border: 2px solid var(--sken-green-deep);
+    padding: 12px 26px;
+  }
+  .sken-btn-secondary:hover { background: var(--sken-green-deep); color: var(--sken-white); }
+
+  /* ──────── Section labels & titles ──────── */
+  .sken-section-label {
+    font-family: var(--sken-font-sans);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--sken-green-mid);
+    margin-bottom: 12px;
+  }
+  .sken-section-title {
+    font-family: var(--sken-font-serif);
+    font-size: 28px;
+    font-weight: 400;
+    color: var(--sken-text-dark);
+    margin-bottom: 18px;
+    line-height: 1.25;
+  }
+  /* CV77 QA: touch screens. Footer links get a thumb-sized target, and form
+     fields are at least 16px so iPhones don't zoom in when one is tapped. */
+  @media (pointer: coarse) {
+    .sken-footer-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 40px; }
+    input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+  }
+</style>

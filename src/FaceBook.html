@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(160deg, #1a3d32 0%, #2d6a5a 40%, #3a8d78 100%);
+      min-height: 100vh; padding: 0;
+      color: #1a2e1a; -webkit-font-smoothing: antialiased;
+    }
+
+    /* Hero header */
+    .fb-hero {
+      background: linear-gradient(135deg, #1a3d32 0%, #2d6a5a 50%, #3a8d78 100%);
+      padding: 32px 40px 28px; color: white;
+    }
+    .fb-hero-label {
+      display: inline-block; padding: 4px 14px; border-radius: 20px;
+      background: rgba(255,255,255,0.15); font-size: 11px; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 12px;
+    }
+    .fb-hero h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 4px; }
+    .fb-hero-sub { font-size: 13px; opacity: 0.75; font-weight: 500; }
+
+    /* Content area below hero */
+    .fb-content { padding: 28px 40px; }
+
+    /* Header (legacy — for share bar + stats) */
+    .fb-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; flex-wrap: wrap; gap: 16px; }
+    .fb-header-left { display: flex; align-items: center; gap: 14px; }
+
+    /* Guest card grid */
+    .guest-grid {
+      display: grid; gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    }
+    .guest-card {
+      background: rgba(255,255,255,0.95); border-radius: 14px; padding: 20px 24px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+      border-left: 4px solid #2d6a5a;
+      transition: all 0.2s ease;
+    }
+    .guest-card:hover { box-shadow: 0 8px 24px rgba(0,0,0,0.15); transform: translateY(-2px); }
+    .guest-card-top { display: flex; align-items: flex-start; gap: 18px; margin-bottom: 14px; }
+    .guest-card-info { flex: 1; }
+
+    /* Guest elements */
+    .guest-name { font-weight: 700; color: #1a3d32; font-size: 16px; letter-spacing: -0.01em; }
+    .guest-title { font-size: 13px; color: #64748b; margin-top: 3px; }
+    .guest-email { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .guest-linkedin { font-size: 11px; color: #2d6a5a; text-decoration: none; font-weight: 600; margin-top: 4px; display: inline-block; }
+    .guest-linkedin:hover { color: #1a3d32; }
+    .guest-photo {
+      width: 96px; height: 96px; border-radius: 50%; object-fit: cover;
+      background: linear-gradient(135deg, #d4e8e0, #a8d4c4);
+      display: flex; align-items: center; justify-content: center;
+      color: #2d6a5a; font-size: 32px; font-weight: 700; overflow: hidden;
+      flex-shrink: 0;
+    }
+    .guest-photo img { width: 100%; height: 100%; object-fit: cover; }
+    .guest-bio { font-size: 13px; color: #475569; line-height: 1.6; margin-bottom: 14px; }
+    .guest-bio.empty { color: #b0bec5; font-style: italic; }
+    .guest-card-actions {
+      display: flex; gap: 8px;
+      border-top: 1px solid #e8efe8; padding-top: 14px;
+    }
+    .guest-card-actions .btn-sm { flex: 1; }
+
+    /* Action buttons — earthy green tones, 2x2 grid */
+    .btn-sm {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      border: none; cursor: pointer; font-family: inherit; transition: all 0.2s;
+    }
+    .btn-edit { background: #e6f0ec; color: #2d6a5a; }
+    .btn-edit:hover { background: #d0e5dd; }
+    .btn-not-approved { background: #fce4ec; color: #b71c1c; }
+    .btn-not-approved:hover { background: #f8bbd0; }
+    .btn-not-approved.active { background: #ef9a9a; color: #b71c1c; }
+
+    /* Not-approved section at bottom */
+    .na-section {
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 2px solid rgba(255,255,255,0.12);
+    }
+    .na-section-label {
+      text-align: center;
+      font-size: 12px;
+      color: rgba(255,255,255,0.75);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 16px;
+    }
+    .na-grid {
+      display: grid;
+      gap: 10px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    }
+    .na-card {
+      background: rgba(255,255,255,0.45);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      opacity: 0.65;
+      transition: opacity 0.15s;
+    }
+    .na-card:hover { opacity: 0.85; }
+    .na-card-info {}
+    .na-card-name { font-size: 14px; font-weight: 600; color: #1a2e1a; }
+    .na-card-title { font-size: 12px; color: #5a7d6e; margin-top: 2px; }
+
+    /* Enrichment panel (slide-in) */
+    .enrich-panel {
+      position: fixed; top: 0; right: -480px; width: 460px; height: 100vh;
+      background: #fdf8f0; box-shadow: -4px 0 24px rgba(0,0,0,0.2);
+      z-index: 200; transition: right 0.3s ease; padding: 28px;
+      overflow-y: auto;
+    }
+    .enrich-panel.open { right: 0; }
+    .panel-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.3);
+      z-index: 199; display: none;
+    }
+    .panel-overlay.open { display: block; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .panel-header h2 { font-size: 18px; font-weight: 700; color: #1a3d32; }
+    .panel-close {
+      width: 32px; height: 32px; border-radius: 8px; border: none; cursor: pointer;
+      background: #e6f0ec; font-size: 18px; display: flex; align-items: center;
+      justify-content: center; color: #2d6a5a;
+    }
+    .panel-close:hover { background: #d0e5dd; }
+
+    .field-group { margin-bottom: 18px; }
+    .field-label { font-size: 12px; font-weight: 600; color: #6b5c4a; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .field-input {
+      width: 100%; padding: 10px 14px; border: 1px solid #e0d5c4; border-radius: 10px;
+      font-size: 14px; font-family: inherit; transition: border-color 0.2s;
+      background: white;
+    }
+    .field-input:focus { outline: none; border-color: #2d6a5a; box-shadow: 0 0 0 3px rgba(45,106,90,0.15); }
+    textarea.field-input { resize: vertical; min-height: 100px; }
+    .btn-primary {
+      padding: 10px 20px; border-radius: 10px;
+      background: linear-gradient(135deg, #2d6a5a, #1a3d32); color: white;
+      font-size: 14px; font-weight: 600; border: none; cursor: pointer; font-family: inherit;
+      transition: all 0.2s; box-shadow: 0 2px 6px rgba(45,106,90,0.3);
+    }
+    .btn-primary:hover { box-shadow: 0 4px 12px rgba(45,106,90,0.4); transform: translateY(-1px); }
+    .btn-secondary {
+      padding: 10px 20px; border-radius: 10px; background: #e6f0ec; color: #1a3d32;
+      font-size: 14px; font-weight: 600; border: none; cursor: pointer; font-family: inherit;
+      transition: background 0.2s;
+    }
+    .btn-secondary:hover { background: #d0e5dd; }
+
+    /* Bio tab styles */
+    .bio-tab { background: #e6f0ec; color: #2d6a5a; }
+    .bio-tab-active { background: #2d6a5a !important; color: white !important; }
+
+    /* Share URL bar */
+    .share-bar {
+      background: rgba(255,255,255,0.15); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 12px; padding: 14px 20px; margin-bottom: 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .share-bar-text { font-size: 13px; color: rgba(255,255,255,0.9); font-weight: 600; }
+    .share-bar-btn {
+      padding: 8px 18px; border-radius: 8px; border: none; cursor: pointer;
+      background: rgba(255,255,255,0.95); color: #1a3d32;
+      font-size: 13px; font-weight: 700; font-family: inherit;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+      transition: all 0.2s;
+    }
+    .share-bar-btn:hover { background: white; transform: translateY(-1px); }
+
+    /* Stats bar */
+    .stats-bar {
+      display: flex; gap: 14px; margin-bottom: 20px; flex-wrap: wrap;
+    }
+    .mini-stat {
+      background: rgba(255,255,255,0.95); border-radius: 12px; padding: 14px 20px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.12);
+    }
+    .mini-stat .ms-label { font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase; }
+    .mini-stat .ms-value { font-size: 22px; font-weight: 700; color: #1a3d32; margin-top: 2px; }
+
+    /* Loading */
+    .loading { text-align: center; padding: 80px 20px; color: rgba(255,255,255,0.7); }
+    .spinner { display: inline-block; width: 40px; height: 40px; border: 4px solid rgba(255,255,255,0.2); border-top-color: white; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Skeleton shimmer */
+    .skeleton-bar { height: 14px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; margin-bottom: 10px; }
+    .skeleton-card { background: rgba(255,255,255,0.06); border-radius: 14px; padding: 20px; display: flex; gap: 18px; align-items: flex-start; margin-bottom: 16px; }
+    .skeleton-avatar { width: 80px; height: 80px; min-width: 80px; border-radius: 50%; background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+    .skeleton-lines { flex: 1; }
+    .skeleton-line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; margin-bottom: 8px; }
+    .skeleton-line:nth-child(1) { width: 50%; }
+    .skeleton-line:nth-child(2) { width: 35%; }
+    .skeleton-line:nth-child(3) { width: 70%; margin-top: 12px; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: white; color: #1a3d32; padding: 12px 24px; border-radius: 10px;
+      font-size: 13px; font-weight: 600; z-index: 300;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+      opacity: 0; transition: opacity 0.3s ease; pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      body { padding: 0; }
+      /* CV77 QA: the hero and content used 40px side padding on phones too, which
+         left the guest cards about 70% of the screen wide. */
+      .fb-hero { padding: 24px 16px 20px; }
+      .fb-content { padding: 16px 12px; }
+      .guest-linkedin { display: inline-flex; align-items: center; min-height: 36px; }
+      .guest-grid { grid-template-columns: 1fr; }
+      .enrich-panel { width: 100%; right: -100%; }
+      .stats-bar { gap: 8px; }
+      .mini-stat { padding: 10px 14px; }
+      .mini-stat .ms-value { font-size: 18px; }
+    }
+
+    /* ── Accessibility ── */
+    button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid #2d6a5a;
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Hero — populated by JS -->
+  <div class="fb-hero" id="fb-hero"></div>
+
+  <div id="app" class="fb-content">
+    <!-- Branded skeleton shown during GAS cold start -->
+    <div style="max-width:720px;margin:0 auto;padding:32px 24px">
+      <div style="text-align:center;margin-bottom:28px">
+        <div class="skeleton-bar" style="width:180px;height:24px;margin:0 auto 10px"></div>
+        <div class="skeleton-bar" style="width:120px;height:12px;margin:0 auto"></div>
+      </div>
+      <div class="skeleton-card"><div class="skeleton-avatar"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+      <div class="skeleton-card"><div class="skeleton-avatar"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+      <div class="skeleton-card"><div class="skeleton-avatar"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+    </div>
+  </div>
+
+  <!-- Enrichment side panel -->
+  <div class="panel-overlay" id="panelOverlay" onclick="closePanel()"></div>
+  <div class="enrich-panel" id="enrichPanel">
+    <div class="panel-header">
+      <h2 id="panelTitle">Enrich Guest</h2>
+      <button class="panel-close" aria-label="Close" onclick="closePanel()">&times;</button>
+    </div>
+    <div id="panelBody"></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+// ── Server-injected data (eliminates round trip #2) ──
+var INJECTED_DATA = <?!= injectedData ?>;
+var INJECTED_EVENT_ROW = '<?!= injectedEventRow ?>';
+
+var fbState = {
+  event: null,
+  guests: [],
+  eventRow: null
+};
+
+// ── Parse URL params ──
+function getParam(name) {
+  var params = {};
+  var search = window.location.search || '';
+  // In Apps Script the URL params come through differently
+  // We use google.script.url.getLocation instead
+  return null;
+}
+
+// ── Toast ──
+function showToast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(function() { t.classList.remove('show'); }, 2400);
+}
+
+// ── Escape ──
+function esc(s) { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : ''; }
+
+function datePrefix(dateStr) {
+  if (!dateStr) return '';
+  var d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+// ── Find guest by name (prevents index-drift bugs) ──
+function findGuest(name) {
+  var key = name.toLowerCase().trim();
+  for (var i = 0; i < fbState.guests.length; i++) {
+    if ((fbState.guests[i].name || '').toLowerCase().trim() === key) return fbState.guests[i];
+  }
+  return null;
+}
+
+// ── Escape name for use inside onclick="fn('...')" attributes ──
+function escAttr(s) {
+  return esc(s).replace(/'/g, '\\&#39;').replace(/\\/g, '\\\\');
+}
+
+// ── Panel management ──
+function openPanel(guestName) {
+  var guest = findGuest(guestName);
+  if (!guest) { showToast('Guest not found'); return; }
+  var panel = document.getElementById('enrichPanel');
+  var overlay = document.getElementById('panelOverlay');
+  var body = document.getElementById('panelBody');
+  var title = document.getElementById('panelTitle');
+
+  title.textContent = 'Edit: ' + guest.name;
+
+  // Show current photo thumbnail if exists
+  var photoPreviewHTML = '';
+  if (guest.photoUrl || guest.photoFileId) {
+    var thumbSrc = guest.photoUrl || '';
+    photoPreviewHTML =
+      '<div id="photo-current" style="margin-bottom:4px">' +
+        (thumbSrc ? '<img src="' + thumbSrc + '" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #e0d5c4">' : '<div style="width:56px;height:56px;border-radius:50%;background:#e6f0ec;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6b5c4a;border:2px solid #e0d5c4">Photo</div>') +
+      '</div>';
+  }
+
+  body.innerHTML =
+    /* 1. PDF upload + Generate Bio — first because bio gen is the longest-running step,
+       so kicking it off lets it run while the user handles photo + LinkedIn URL in parallel. */
+    '<div class="field-group">' +
+      '<div class="field-label">Generate Bio from LinkedIn PDF</div>' +
+      '<div id="pdf-drop-zone" style="border:2px dashed #cbd5e1;border-radius:10px;padding:16px;text-align:center;cursor:pointer;transition:all 0.2s" onclick="document.getElementById(\'inp-bio-pdf\').click()">' +
+        '<div style="font-size:12px;color:#64748b;font-weight:600">Upload LinkedIn PDF to generate bio</div>' +
+        '<div id="pdf-file-name" style="font-size:12px;color:#4f46e5;margin-top:6px;font-weight:600;display:none"></div>' +
+      '</div>' +
+      '<input type="file" id="inp-bio-pdf" accept=".pdf" style="display:none">' +
+      '<div id="bio-gen-status" style="margin-top:8px"></div>' +
+      '<button class="btn-secondary" id="btn-gen-pdf" onclick="generateBioFromPdf(\'' + escAttr(guest.name) + '\')" disabled style="opacity:0.5;margin-top:8px;width:100%">Generate Bio from PDF</button>' +
+    '</div>' +
+
+    /* 2. Photo upload */
+    '<div class="field-group">' +
+      '<div class="field-label">Photo</div>' +
+      '<div style="display:flex;align-items:center;gap:12px">' +
+        photoPreviewHTML +
+        '<div style="flex:1">' +
+          '<input type="file" id="inp-photo" accept="image/*" style="font-size:13px;max-width:100%">' +
+        '</div>' +
+      '</div>' +
+      '<div id="photo-preview" style="margin-top:8px"></div>' +
+    '</div>' +
+
+    /* 3. LinkedIn URL */
+    '<div class="field-group">' +
+      '<div class="field-label">LinkedIn URL</div>' +
+      '<input class="field-input" id="inp-linkedin" type="url" placeholder="https://linkedin.com/in/..." value="' + esc(guest.linkedinUrl) + '">' +
+    '</div>' +
+
+    /* 4. Bio textarea — output of step 1, lands here when bio gen completes */
+    '<div class="field-group">' +
+      '<div class="field-label">Bio</div>' +
+      '<textarea class="field-input" id="inp-bio" placeholder="Professional bio..." style="min-height:120px">' + esc(guest.bio) + '</textarea>' +
+    '</div>' +
+
+    /* 5. Save / Cancel */
+    '<div style="display:flex;gap:8px;margin-top:20px">' +
+      '<button class="btn-primary" onclick="saveEnrichment(\'' + escAttr(guest.name) + '\')">Save</button>' +
+      '<button class="btn-secondary" onclick="closePanel()">Cancel</button>' +
+    '</div>';
+
+  // Attach PDF file input listener
+  setTimeout(function() {
+    var pdfInput = document.getElementById('inp-bio-pdf');
+    if (pdfInput) {
+      pdfInput.addEventListener('change', function() {
+        var fileName = document.getElementById('pdf-file-name');
+        var btn = document.getElementById('btn-gen-pdf');
+        if (this.files.length > 0) {
+          fileName.textContent = this.files[0].name;
+          fileName.style.display = 'block';
+          btn.disabled = false;
+          btn.style.opacity = '1';
+          document.getElementById('pdf-drop-zone').style.borderColor = '#4f46e5';
+          document.getElementById('pdf-drop-zone').style.background = '#f5f3ff';
+        }
+      });
+    }
+    // Show preview when photo is selected
+    var photoInput = document.getElementById('inp-photo');
+    if (photoInput) {
+      photoInput.addEventListener('change', function() {
+        if (this.files.length > 0) {
+          var reader = new FileReader();
+          reader.onload = function(ev) {
+            document.getElementById('photo-preview').innerHTML =
+              '<img src="' + ev.target.result + '" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #2d6a5a">';
+          };
+          reader.readAsDataURL(this.files[0]);
+        }
+      });
+    }
+  }, 50);
+
+  panel.classList.add('open');
+  overlay.classList.add('open');
+}
+
+function closePanel() {
+  document.getElementById('enrichPanel').classList.remove('open');
+  document.getElementById('panelOverlay').classList.remove('open');
+}
+
+// ── Save enrichment (handles photo upload if selected) ──
+function saveEnrichment(guestName) {
+  var guest = findGuest(guestName);
+  if (!guest) { showToast('Guest not found'); return; }
+  var data = {
+    linkedinUrl: document.getElementById('inp-linkedin').value,
+    bio: document.getElementById('inp-bio').value
+  };
+
+  var photoInput = document.getElementById('inp-photo');
+  var hasNewPhoto = photoInput && photoInput.files.length > 0;
+
+  function doSave(extraData) {
+    var saveData = { linkedinUrl: data.linkedinUrl, bio: data.bio };
+    if (extraData) {
+      saveData.photoFileId = extraData.photoFileId;
+      guest.photoUrl = extraData.localDataUrl;
+      guest.photoFileId = extraData.photoFileId;
+    }
+    google.script.run
+      .withSuccessHandler(function() {
+        guest.linkedinUrl = data.linkedinUrl;
+        guest.bio = data.bio;
+        closePanel();
+        render();
+        showToast('Saved for ' + guest.name);
+        google.script.run.refreshDashboardCache();
+      })
+      .withFailureHandler(function(err) { showToast('Error: ' + err.message); })
+      .saveEnrichment(fbState.event.eventName, guest.name, saveData);
+  }
+
+  if (hasNewPhoto) {
+    showToast('Uploading photo...');
+    var file = photoInput.files[0];
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      var localDataUrl = e.target.result;
+      var base64 = localDataUrl.split(',')[1];
+      google.script.run
+        .withSuccessHandler(function(result) {
+          doSave({ photoFileId: result.fileId, localDataUrl: localDataUrl });
+        })
+        .withFailureHandler(function(err) { showToast('Photo upload error: ' + err.message); })
+        .uploadGuestPhoto(base64, file.name, file.type);
+    };
+    reader.readAsDataURL(file);
+  } else {
+    doSave(null);
+  }
+}
+
+
+// ── Generate bio from PDF upload ──
+function generateBioFromPdf(guestName) {
+  var guest = findGuest(guestName);
+  if (!guest) { showToast('Guest not found'); return; }
+  var fileInput = document.getElementById('inp-bio-pdf');
+  if (!fileInput.files.length) { showToast('Select a PDF first'); return; }
+
+  var statusDiv = document.getElementById('bio-gen-status');
+  var btn = document.getElementById('btn-gen-pdf');
+  btn.disabled = true;
+  btn.style.opacity = '0.5';
+  btn.textContent = 'Generating...';
+  statusDiv.innerHTML = '<p style="color:#6366f1;font-size:13px"><span class="spinner" style="width:16px;height:16px;border-width:2px;vertical-align:middle;margin-right:6px"></span> Reading PDF and generating bio&hellip;</p>';
+
+  var file = fileInput.files[0];
+  var reader = new FileReader();
+  reader.onload = function(e) {
+    var base64 = e.target.result.split(',')[1];
+
+    google.script.run
+      .withSuccessHandler(function(result) {
+        if (result && result.success) {
+          // Populate the main bio textarea so user can review before saving
+          var bioField = document.getElementById('inp-bio');
+          if (bioField) bioField.value = result.bio;
+          guest.bio = result.bio;
+          statusDiv.innerHTML = '<p style="color:#15803d;font-size:13px;font-weight:600">Bio generated — review below and click Save.</p>';
+        }
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        btn.textContent = 'Generate Bio from PDF';
+      })
+      .withFailureHandler(function(err) {
+        statusDiv.innerHTML = '<p style="color:#dc2626;font-size:13px">Error: ' + esc(err.message) + '</p>';
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        btn.textContent = 'Generate Bio from PDF';
+      })
+      .generateBioFromPDF(fbState.event.eventName, guest.name, base64);
+  };
+  reader.readAsDataURL(file);
+}
+
+
+
+
+// ── Open sponsor share page ──
+function openSharePage() {
+  google.script.run
+    .withSuccessHandler(function(url) {
+      window.open(url, '_blank');
+    })
+    .withFailureHandler(function(err) { showToast('Error: ' + err.message); })
+    .getShareUrl(fbState.eventRow);
+}
+
+// ── Toggle Not Approved status ──
+function toggleNotApproved(guestName) {
+  var guest = findGuest(guestName);
+  if (!guest) { showToast('Guest not found'); return; }
+  var newStatus = !guest.notApproved;
+
+  // Optimistic update
+  guest.notApproved = newStatus;
+  render();
+  showToast(newStatus ? guest.name + ' marked as Not approved' : guest.name + ' approved');
+
+  google.script.run
+    .withSuccessHandler(function() {
+      // Refresh cache so sponsor share page picks up the change
+      google.script.run.refreshDashboardCache();
+    })
+    .withFailureHandler(function(err) {
+      // Revert on failure
+      guest.notApproved = !newStatus;
+      render();
+      showToast('Error: ' + err.message);
+    })
+    .toggleNotApproved(fbState.event.eventName, guest.name, newStatus);
+}
+
+// ── Initials for placeholder ──
+function initials(name) {
+  if (!name) return '?';
+  var parts = name.trim().split(/\s+/);
+  return parts.length >= 2 ? (parts[0][0] + parts[parts.length-1][0]).toUpperCase() : name[0].toUpperCase();
+}
+
+// ── Lazy-load photos one at a time from server ──
+function lazyLoadPhotos() {
+  var guests = fbState.guests;
+  var queue = [];
+  guests.forEach(function(g) {
+    if (g.photoFileId && !g.photoUrl) {
+      queue.push({ name: g.name, fileId: g.photoFileId });
+    }
+  });
+
+  function loadNext() {
+    if (queue.length === 0) return;
+    var item = queue.shift();
+    google.script.run
+      .withSuccessHandler(function(dataUrl) {
+        if (dataUrl) {
+          var guest = findGuest(item.name);
+          if (guest) guest.photoUrl = dataUrl;
+          var photoId = 'photo-' + escAttr(item.name).replace(/[^a-zA-Z0-9]/g, '_');
+          var el = document.getElementById(photoId);
+          if (el) {
+            el.innerHTML = '<img src="' + dataUrl + '" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML=\'' + initials(item.name) + '\'">';
+          }
+        }
+        loadNext();
+      })
+      .withFailureHandler(function() { loadNext(); })
+      .getPhotoBase64(item.fileId);
+  }
+
+  loadNext();
+}
+
+// ── Render ──
+function render() {
+  var ev = fbState.event;
+  var guests = fbState.guests;
+  if (!ev) return;
+
+  var html = '';
+
+  // Populate hero + back link
+  var heroEl = document.getElementById('fb-hero');
+  if (heroEl) {
+    // CV41: H1 name follows the LP title fallback chain (externalEventName →
+    // eventTopic → eventName) so editing External Event Name (Col W) syncs
+    // the LP, RSVP form, and Guest List titles. Date prefix kept — it's a
+    // Guest List-specific convention that the LP intentionally omits.
+    var titleName = ev.externalEventName || ev.eventTopic || ev.eventName;
+    var displayName = (ev.eventDate ? datePrefix(ev.eventDate) + ' ' : '') + titleName;
+    heroEl.innerHTML =
+      '<div class="fb-hero-label">Guest List</div>' +
+      '<h1>' + esc(displayName) + '</h1>' +
+      (ev.hostSponsorLine ? '<div class="fb-hero-sub">' + esc(ev.hostSponsorLine) + '</div>' : '');
+  }
+
+  // Share bar
+  if (ev.sponsors) {
+    html += '<div class="share-bar">' +
+      '<span class="share-bar-text">Share this Guest List with sponsors:' + esc(ev.sponsors) + '</span>' +
+      '<button class="share-bar-btn" onclick="openSharePage()">Open Sponsor View</button>' +
+    '</div>';
+  }
+
+  // Stats
+  var approvedGuests = guests.filter(function(g) { return !g.notApproved; });
+  var notApprovedGuests = guests.filter(function(g) { return g.notApproved; });
+  var withBio = guests.filter(function(g) { return g.bio; }).length;
+  var withPhoto = guests.filter(function(g) { return g.photoUrl || g.photoFileId; }).length;
+  var withLinkedin = guests.filter(function(g) { return g.linkedinUrl; }).length;
+
+  html += '<div class="stats-bar">' +
+    '<div class="mini-stat"><div class="ms-label">Approved</div><div class="ms-value">' + approvedGuests.length + '/' + guests.length + '</div></div>' +
+    '<div class="mini-stat"><div class="ms-label">Bios Written</div><div class="ms-value">' + withBio + '/' + guests.length + '</div></div>' +
+    '<div class="mini-stat"><div class="ms-label">Photos</div><div class="ms-value">' + withPhoto + '/' + guests.length + '</div></div>' +
+    '<div class="mini-stat"><div class="ms-label">LinkedIn</div><div class="ms-value">' + withLinkedin + '/' + guests.length + '</div></div>' +
+  '</div>';
+
+
+  // Sort: approved first (alphabetical by first name), then not-approved (alphabetical)
+  guests.sort(function(a, b) {
+    var aNA = a.notApproved ? 1 : 0;
+    var bNA = b.notApproved ? 1 : 0;
+    if (aNA !== bNA) return aNA - bNA;
+    var aFirst = (a.name || '').trim().split(/\s+/)[0] || '';
+    var bFirst = (b.name || '').trim().split(/\s+/)[0] || '';
+    return aFirst.toLowerCase().localeCompare(bFirst.toLowerCase());
+  });
+
+  // Guest cards — approved as full cards, not-approved in compact section below
+  if (guests.length === 0) {
+    html += '<div style="text-align:center;padding:60px 20px;color:rgba(255,255,255,0.8)">' +
+      '<p style="font-size:16px;font-weight:600;margin-bottom:8px;color:rgba(255,255,255,0.8)">No RSVPs yet</p>' +
+      '<p style="font-size:13px">Guests will appear here once they submit the RSVP form.</p>' +
+    '</div>';
+  } else {
+    // Approved guests — full card view
+    if (approvedGuests.length > 0) {
+      html += '<div class="guest-grid">';
+      approvedGuests.forEach(function(g) {
+        var nameKey = escAttr(g.name);
+        var photoId = 'photo-' + nameKey.replace(/[^a-zA-Z0-9]/g, '_');
+        var photoHTML;
+        if (g.photoUrl) {
+          photoHTML = '<div class="guest-photo" id="' + photoId + '"><img src="' + esc(g.photoUrl) + '" alt="" onerror="this.parentElement.innerHTML=\'' + initials(g.name) + '\'"></div>';
+        } else if (g.photoFileId) {
+          photoHTML = '<div class="guest-photo" id="' + photoId + '" data-fileid="' + esc(g.photoFileId) + '">' + initials(g.name) + '</div>';
+        } else {
+          photoHTML = '<div class="guest-photo" id="' + photoId + '">' + initials(g.name) + '</div>';
+        }
+
+        var bioHTML = g.bio
+          ? '<div class="guest-bio">' + esc(g.bio) + '</div>'
+          : '<div class="guest-bio empty">No bio yet</div>';
+
+        var linkedinHTML = g.linkedinUrl
+          ? '<a href="' + esc(g.linkedinUrl) + '" target="_blank" class="guest-linkedin">LinkedIn Profile</a>'
+          : '';
+
+        html += '<div class="guest-card">' +
+          '<div class="guest-card-top">' +
+            photoHTML +
+            '<div class="guest-card-info">' +
+              '<div class="guest-name">' + esc(g.name) + '</div>' +
+              '<div class="guest-title">' + esc(g.titleOrg) + '</div>' +
+              (linkedinHTML ? '<div>' + linkedinHTML + '</div>' : '') +
+            '</div>' +
+          '</div>' +
+          bioHTML +
+          (g.sponsorFeedback ? '<div style="margin:6px 0 2px;padding:6px 8px;font-size:11px;background:#f0f5f2;border-radius:6px;border-left:3px solid #2d6a5a">' +
+            '<span style="font-weight:600;color:#2d6a5a;font-size:10px;text-transform:uppercase;letter-spacing:0.04em">Sponsor Note:</span> ' +
+            '<span style="color:#3d5a4d">' + esc(g.sponsorFeedback) + '</span></div>' : '') +
+          '<div class="guest-card-actions">' +
+            '<button class="btn-sm btn-edit" onclick="openPanel(\'' + nameKey + '\')">Edit Bio &amp; Pic</button>' +
+            '<button class="btn-sm btn-not-approved" onclick="toggleNotApproved(\'' + nameKey + '\')">Not approved</button>' +
+          '</div>' +
+        '</div>';
+      });
+      html += '</div>';
+    }
+
+    // Not-approved guests — compact section at bottom
+    if (notApprovedGuests.length > 0) {
+      html += '<div class="na-section">';
+      html += '<div class="na-section-label">Not Approved</div>';
+      html += '<div class="na-grid">';
+      notApprovedGuests.forEach(function(g) {
+        html += '<div class="na-card">' +
+          '<div class="na-card-info">' +
+            '<div class="na-card-name">' + esc(g.name) + '</div>' +
+            '<div class="na-card-title">' + esc(g.titleOrg) + '</div>' +
+          '</div>' +
+          '<button class="btn-sm btn-not-approved active" onclick="toggleNotApproved(\'' + escAttr(g.name) + '\')" style="flex-shrink:0">✓ Restore</button>' +
+        '</div>';
+      });
+      html += '</div>';
+      html += '</div>';
+    }
+  }
+
+  document.getElementById('app').innerHTML = html;
+
+  // Lazy-load photos that have a fileId but no base64 yet
+  lazyLoadPhotos();
+}
+
+// ── URL helpers ──
+var _baseUrl = '';
+function getDashboardUrl() { return _baseUrl || '#'; }
+
+// ── Init ──
+function init() {
+  // Fetch base URL from server (still needed for link building)
+  google.script.run
+    .withSuccessHandler(function(url) { _baseUrl = url.split('?')[0]; })
+    .withFailureHandler(function() {})
+    .getWebAppUrl();
+
+  // INJECTED_EVENT_ROW is always set by doGet when a valid ?event= param is present.
+  // INJECTED_DATA may be null if getFaceBookData failed server-side (e.g. empty/missing response sheet).
+  // Always use INJECTED_EVENT_ROW as the authoritative row — never google.script.url.getLocation,
+  // which does not work in deployed GAS web apps.
+  var eventRow = parseInt(INJECTED_EVENT_ROW, 10);
+  if (!eventRow) {
+    document.getElementById('app').innerHTML = '<div style="text-align:center;padding:80px;color:#dc2626"><h2>No event specified</h2><p style="color:#94a3b8;margin-top:8px">Use the Dashboard to navigate to a Guest List.</p></div>';
+    return;
+  }
+  fbState.eventRow = eventRow;
+
+  // Use server-injected data for instant first render if available
+  if (INJECTED_DATA) {
+    fbState.event = INJECTED_DATA.event;
+    fbState.guests = INJECTED_DATA.guests;
+    render();
+    return;
+  }
+
+  // Fallback: fetch from server (injection failed or returned null)
+  google.script.run
+    .withSuccessHandler(function(data) {
+      if (!data) {
+        document.getElementById('app').innerHTML = '<div style="text-align:center;padding:80px;color:#dc2626"><h2>Event not found</h2></div>';
+        return;
+      }
+      fbState.event = data.event;
+      fbState.guests = data.guests;
+      render();
+    })
+    .withFailureHandler(function(err) {
+      document.getElementById('app').innerHTML = '<div style="text-align:center;padding:80px;color:#dc2626"><h2>Error</h2><p>' + esc(err.message) + '</p></div>';
+    })
+    .getFaceBookData(eventRow);
+}
+
+if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }
+</script>
+
+</body>
+</html>

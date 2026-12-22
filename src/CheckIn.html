@@ -1,0 +1,506 @@
+<!--
+  CheckIn.html · CODE_VERSION 75 · Door check-in page (see CheckIn.gs).
+  Phone-first: search, one tap to check in, undo, counts, walk-ins. Refreshes
+  from the sheet every 20 seconds so two phones at the door stay in sync.
+  Shows names, titles and companies only.
+  CV75: A–Z by first name (toggle to last name / company), "Nudge" a guest who
+  hasn't arrived by email (sent by Storm King) or text (opens this phone's
+  Messages), "Email everyone not here", Declined / Nudged tags, and a
+  "Possible duplicate of …" tag (Duplicates.gs).
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --deep: #17453F; --primary: #225C53; --sage: #9CA77E; --sage-light: #C3CEA4;
+      --bg: #F3F4EE; --line: #DCE2D3; --text: #3B4746; --muted: #5E6B69; --tint: #E8F1EF;
+      --serif: 'Newsreader', Georgia, serif; --sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 16px; }
+    button, input { font-family: inherit; }
+
+    .top { background: var(--deep); border-top: 4px solid var(--sage); color: #fff; padding: 18px 16px 16px; }
+    .top-label { font-size: 12px; font-weight: 800; letter-spacing: 2.4px; text-transform: uppercase; color: var(--sage-light); }
+    .top h1 { font-family: var(--serif); font-weight: 600; font-size: 26px; line-height: 1.15; margin: 6px 0 4px; letter-spacing: -0.3px; }
+    .top-meta { font-size: 14px; color: #D3E3DF; }
+    .count { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; }
+    .count strong { font-family: var(--serif); font-size: 40px; line-height: 1; font-weight: 600; }
+    .count span { font-size: 15px; color: #D3E3DF; }
+    .bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.15); margin-top: 10px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--sage-light); border-radius: 99px; transition: width .3s ease; }
+
+    .controls { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 12px 16px 10px; border-bottom: 1px solid var(--line); }
+    .search { width: 100%; min-height: 48px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; background: #fff; color: var(--text); }
+    .search:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(34,92,83,.18); }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+    .tabs button { min-height: 40px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; font-size: 14px; font-weight: 700; color: var(--primary); cursor: pointer; }
+    .tabs button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 14px; color: var(--muted); }
+    .tools label { display: inline; margin: 0; font-weight: 600; color: var(--muted); font-size: 14px; }
+    .tools select { font: inherit; font-size: 16px; font-weight: 700; color: var(--primary); background: #fff; border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 10px; min-height: 36px; }
+    .linkbtn { background: none; border: none; padding: 6px 0; font-size: 14px; font-weight: 800; color: var(--primary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 36px; }
+    .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+    .tag { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: var(--bg); color: var(--muted); }
+    .tag.warn { background: #FBEBD9; color: #8A4B12; }
+    .mini { font-size: 13px; font-weight: 800; color: var(--primary); background: #fff; border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 14px; min-height: 36px; cursor: pointer; }
+    .stack { display: grid; gap: 10px; margin-top: 6px; }
+    .stack .primary, .stack .ghost, .stack a { width: 100%; }
+    a.primary { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+    .preview { background: var(--bg); border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.5; color: var(--text); margin: 0 0 14px; }
+
+    .list { list-style: none; margin: 0; padding: 8px 12px 120px; }
+    .guest { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 12px 12px 16px; margin-bottom: 8px; }
+    .guest.is-in { background: var(--tint); border-color: #C9DCD6; }
+    .who { flex: 1; min-width: 0; }
+    .offline-bar { position: sticky; top: 0; z-index: 20; background: #8A4B12; color: #fff; font-size: 14px; font-weight: 700; text-align: center; padding: 8px 12px; }
+    /* CV78: Face Book photo (initials when there isn't one). Tap to see it bigger. */
+    .av { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 50%; background: var(--tint, #E8F1EF); color: var(--deep, #17453F); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 16px; overflow: hidden; border: 0; padding: 0; font-family: inherit; }
+    .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    button.av { cursor: zoom-in; }
+    .guest { padding-left: 12px; }
+    #photoView { position: fixed; inset: 0; background: rgba(10, 30, 28, .82); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; z-index: 50; padding: 24px; }
+    #photoView.open { display: flex; }
+    #photoView img { width: min(78vw, 320px); height: min(78vw, 320px); object-fit: cover; border-radius: 50%; border: 4px solid #fff; }
+    #photoView p { color: #fff; font-size: 20px; font-weight: 600; text-align: center; }
+    .name { font-family: var(--serif); font-weight: 600; font-size: 20px; color: var(--deep); line-height: 1.2; }
+    .sub { font-size: 14px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .btn { flex: none; min-height: 48px; min-width: 112px; padding: 10px 16px; border-radius: 999px; border: 2px solid var(--primary); background: var(--primary); color: #fff; font-size: 15px; font-weight: 800; cursor: pointer; }
+    .btn:active { transform: translateY(1px); }
+    .guest.is-in .btn { background: #fff; color: var(--primary); }
+    .btn[disabled] { opacity: .6; }
+    .empty { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 15px; }
+
+    .fab { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10;
+      min-height: 54px; border-radius: 16px; border: none; background: var(--deep); color: #fff; font-size: 16px; font-weight: 800;
+      box-shadow: 0 12px 28px rgba(23,69,63,.25); cursor: pointer; }
+
+    .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); z-index: 20; display: none; }
+    .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; background: #fff; border-radius: 20px 20px 0 0;
+      padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); display: none; max-height: 92vh; overflow-y: auto; }
+    .open .sheet-bg, .open .sheet { display: block; }
+    .sheet h2 { font-family: var(--serif); font-weight: 600; font-size: 24px; color: var(--deep); margin: 0 0 4px; }
+    .sheet p { margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: block; font-size: 14px; font-weight: 700; color: var(--deep); margin: 10px 0 6px; }
+    .field { width: 100%; min-height: 48px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; }
+    .field:focus { outline: none; border-color: var(--primary); }
+    .sheet-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 18px; }
+    .ghost { min-height: 50px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--primary); font-weight: 800; font-size: 15px; }
+    .primary { min-height: 50px; border-radius: 999px; border: none; background: var(--primary); color: #fff; font-weight: 800; font-size: 15px; }
+
+    .toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; background: var(--deep); color: #fff;
+      padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100vw - 32px); }
+    .toast.show { opacity: 1; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .a2hs { display: flex; gap: 10px; align-items: flex-start; background: #EEF3EA; color: #17453F; border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: 14px; line-height: 1.45; }
+    .a2hs span { flex: 1; }
+    .a2hs button { font: inherit; font-weight: 700; background: none; border: 0; color: inherit; min-width: 40px; min-height: 40px; cursor: pointer; }
+    @media (min-width: 700px) { .wrap { max-width: 640px; margin: 0 auto; } .fab { left: 50%; right: auto; width: 616px; transform: translateX(-50%); } }
+  </style>
+</head>
+<body>
+  <div id="offline" class="offline-bar" role="status" hidden>No connection, so check-ins won't save right now. The list refreshes as soon as you're back online.</div>
+  <div class="wrap">
+    <div id="a2hs" class="a2hs" role="note" hidden><span>Tip: add this page to your home screen (Share, then <b>Add to Home Screen</b>) so it opens full-screen at the door, one tap away.</span><button type="button" aria-label="Dismiss tip" onclick="hideA2hs()">✕</button></div>
+    <header class="top">
+      <div class="top-label">Door check-in</div>
+      <h1 id="title">Loading…</h1>
+      <div class="top-meta" id="meta"></div>
+      <div class="count" aria-live="polite"><strong id="inCount">0</strong><span id="ofCount">checked in</span></div>
+      <div class="bar"><i id="barFill"></i></div>
+    </header>
+
+    <div class="controls">
+      <label class="sr" for="q">Search guests</label>
+      <input class="search" id="q" type="search" placeholder="Search name or company" autocomplete="off" autocapitalize="words">
+      <div class="tabs" role="group" aria-label="Filter">
+        <button type="button" data-f="all" aria-pressed="true">All</button>
+        <button type="button" data-f="out" aria-pressed="false">Not here</button>
+        <button type="button" data-f="in" aria-pressed="false">Here</button>
+      </div>
+      <div class="tools">
+        <span><label for="sort">Sort</label>
+          <select id="sort">
+            <option value="first">First name</option>
+            <option value="last">Last name</option>
+            <option value="company">Company</option>
+          </select></span>
+        <button type="button" class="linkbtn" id="nudgeAllBtn" hidden>Email everyone not here</button>
+      </div>
+    </div>
+
+    <ul class="list" id="list"><li class="empty">Loading the guest list…</li></ul>
+  </div>
+
+  <button type="button" class="fab" id="walkBtn">+ Add a walk-in</button>
+
+  <div id="walk">
+    <div class="sheet-bg" id="walkBg"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="walkTitle">
+      <h2 id="walkTitle">Add a walk-in</h2>
+      <p>They're added to the guest list and checked in. No email is sent.</p>
+      <div class="row2">
+        <div><label for="wFirst">First name</label><input class="field" id="wFirst" autocomplete="given-name" autocapitalize="words"></div>
+        <div><label for="wLast">Last name</label><input class="field" id="wLast" autocomplete="family-name" autocapitalize="words"></div>
+      </div>
+      <label for="wCompany">Company</label><input class="field" id="wCompany" autocomplete="organization">
+      <label for="wTitle">Title</label><input class="field" id="wTitle" autocomplete="organization-title">
+      <label for="wEmail">Email (optional)</label><input class="field" id="wEmail" type="email" inputmode="email" autocapitalize="off">
+      <div class="sheet-actions">
+        <button type="button" class="ghost" id="wCancel">Cancel</button>
+        <button type="button" class="primary" id="wSave">Add and check in</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="photoView" role="dialog" aria-modal="true" aria-label="Guest photo" tabindex="-1"></div>
+
+  <div id="nudge">
+    <div class="sheet-bg" id="nudgeBg"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="nudgeTitle">
+      <h2 id="nudgeTitle">Nudge</h2>
+      <p id="nudgeSub">Check they're still on their way.</p>
+      <div class="preview" id="nudgePreview"></div>
+      <div class="stack" id="nudgeActions"></div>
+    </div>
+  </div>
+
+  <div id="timeEdit">
+    <div class="sheet-bg" id="timeBg"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="timeTitle">
+      <h2 id="timeTitle">Check-in time</h2>
+      <p id="timeSub">Change when they arrived.</p>
+      <label for="timeInput">Arrived at</label><input class="field" id="timeInput" type="time" step="60">
+      <div class="sheet-actions">
+        <button type="button" class="ghost" id="tCancel">Cancel</button>
+        <button type="button" class="primary" id="tSave">Save time</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+var EVENT_ID = '<?!= injectedEventId ?>';
+var KEY = '<?!= injectedKey ?>';
+var STATE = { guests: [], filter: 'all', q: '', busy: {}, sort: 'first', event: {}, photos: {}, photoAsked: {}, photoBusy: false };
+var NUDGE_ROW = null;
+
+function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+function toast(msg) {
+  var t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(function() { t.classList.remove('show'); }, 2200);
+}
+function fmtDate(s) {
+  if (!s) return '';
+  var d = new Date(String(s).substring(0, 10) + 'T12:00:00');
+  return isNaN(d) ? '' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function load(silent) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!res || !res.success) { if (!silent) document.getElementById('list').innerHTML = '<li class="empty">' + esc(res && res.error || 'Could not load the list.') + '</li>'; return; }
+      setOffline(false);
+      if (res.unchanged) return;  // CV78: nothing changed since the last refresh
+      STATE.hash = res.hash || '';
+      STATE.event = res.event || {};
+      document.getElementById('title').textContent = res.event.title;
+      document.getElementById('meta').textContent = [fmtDate(res.event.date), res.event.venue, res.event.city].filter(Boolean).join(' · ');
+      // Keep any tap still in flight on this phone.
+      var busy = STATE.busy;
+      STATE.guests = res.guests.map(function(g) { return busy[g.row] ? (STATE.guests.filter(function(x) { return x.row === g.row; })[0] || g) : g; });
+      render();
+      loadPhotos();
+    })
+    .withFailureHandler(function() { setOffline(true); if (!silent) toast('No connection. Retrying…'); })
+    .getCheckinList(EVENT_ID, KEY, silent ? (STATE.hash || '') : '');
+}
+
+function render() {
+  var g = STATE.guests, inN = g.filter(function(x) { return x.checkedInAt; }).length;
+  document.getElementById('inCount').textContent = inN;
+  document.getElementById('ofCount').textContent = 'of ' + g.length + ' checked in';
+  document.getElementById('barFill').style.width = (g.length ? Math.round(100 * inN / g.length) : 0) + '%';
+
+  var notHere = g.filter(function(x) { return !x.checkedInAt && !x.nudgedAt && !x.declined && x.canEmail; }).length;
+  var nab = document.getElementById('nudgeAllBtn');
+  nab.hidden = !(STATE.filter === 'out' && notHere);
+  nab.textContent = 'Email everyone not here (' + notHere + ')';
+
+  var q = STATE.q.toLowerCase();
+  var rows = g.filter(function(x) {
+    if (STATE.filter === 'in' && !x.checkedInAt) return false;
+    if (STATE.filter === 'out' && x.checkedInAt) return false;
+    return !q || (x.name + ' ' + x.company + ' ' + x.title).toLowerCase().indexOf(q) !== -1;
+  });
+  var list = document.getElementById('list');
+  if (!rows.length) {
+    list.innerHTML = '<li class="empty">' + (q ? 'No one matches "' + esc(STATE.q) + '". Add them as a walk-in below.' : 'No guests here yet.') + '</li>';
+    return;
+  }
+  rows = sortGuests(rows);
+  list.innerHTML = rows.map(function(x) {
+    var sub = [x.title, x.company].filter(Boolean).join(' · ');
+    var tags = [];
+    if (x.days) tags.push('<span class="tag">' + esc(x.days) + '</span>');  // CV94
+    if (x.possibleDuplicateOf) tags.push('<span class="tag warn">Possible duplicate of ' + esc(x.possibleDuplicateOf) + '</span>');
+    if (!x.checkedInAt && x.declined) tags.push('<span class="tag warn">Declined invite</span>');
+    if (!x.checkedInAt && x.nudgedAt) tags.push('<span class="tag">' + (x.nudgedAt.indexOf('text ') === 0 ? 'Texted ' + esc(x.nudgedAt.slice(5)) : 'Emailed ' + esc(x.nudgedAt)) + '</span>');
+    if (!x.checkedInAt && (x.canEmail || x.canText)) tags.push('<button type="button" class="mini" data-nudge="' + x.row + '" aria-label="Nudge ' + esc(x.name) + '">Nudge</button>');
+    if (x.checkedInAt) tags.push('<button type="button" class="mini" data-time="' + x.row + '" aria-label="Change check-in time for ' + esc(x.name) + '">Edit time</button>');
+    var ph = STATE.photos[x.row];
+    var av = ph
+      ? '<button type="button" class="av" data-photo="' + x.row + '" aria-label="See ' + esc(x.name) + '\'s photo"><img src="' + ph + '" alt=""></button>'
+      : '<div class="av" aria-hidden="true">' + esc(initialsOf(x.name)) + '</div>';
+    return '<li class="guest' + (x.checkedInAt ? ' is-in' : '') + '">' + av +
+      '<div class="who"><div class="name">' + esc(x.name) + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') +
+      (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '') + '</div>' +
+      '<button type="button" class="btn" data-row="' + x.row + '"' + (STATE.busy[x.row] ? ' disabled' : '') +
+      ' aria-label="' + (x.checkedInAt ? 'Undo check-in for ' : 'Check in ') + esc(x.name) + '">' +
+      (x.checkedInAt ? '✓ ' + esc(x.checkedInAt) : 'Check in') + '</button></li>';
+  }).join('');
+}
+
+function initialsOf(n) {
+  var p = String(n || '').trim().split(/\s+/);
+  return ((p[0] || '')[0] || '').toUpperCase() + (p.length > 1 ? (p[p.length - 1][0] || '').toUpperCase() : '');
+}
+
+// CV78: fetch Face Book photos in small batches after the list shows.
+function loadPhotos() {
+  var need = STATE.guests.filter(function(g) { return g.hasPhoto && !STATE.photos[g.row] && !STATE.photoAsked[g.row]; }).map(function(g) { return g.row; });
+  if (!need.length || STATE.photoBusy) return;
+  var batch = need.slice(0, 8);
+  batch.forEach(function(r) { STATE.photoAsked[r] = true; });
+  STATE.photoBusy = true;
+  google.script.run
+    .withSuccessHandler(function(res) {
+      STATE.photoBusy = false;
+      if (res && res.photos) { Object.keys(res.photos).forEach(function(r) { STATE.photos[r] = res.photos[r]; }); render(); }
+      loadPhotos();
+    })
+    .withFailureHandler(function() { STATE.photoBusy = false; })
+    .getCheckinPhotos(EVENT_ID, KEY, batch);
+}
+function showPhoto(row) {
+  var g = STATE.guests.filter(function(x) { return String(x.row) === String(row); })[0];
+  if (!g || !STATE.photos[g.row]) return;
+  var v = document.getElementById('photoView');
+  v.innerHTML = '<img src="' + STATE.photos[g.row] + '" alt="' + esc(g.name) + '"><p>' + esc(g.name) + '</p>' +
+    (g.company ? '<p style="font-size:15px;font-weight:400;opacity:.85">' + esc([g.title, g.company].filter(Boolean).join(' · ')) + '</p>' : '');
+  v.classList.add('open');
+}
+
+function sortGuests(rows) {
+  var key = STATE.sort;
+  var low = function(s) { return String(s || '').toLowerCase(); };
+  return rows.slice().sort(function(a, b) {
+    var ka, kb;
+    if (key === 'last') { ka = low(a.last) + ' ' + low(a.name); kb = low(b.last) + ' ' + low(b.name); }
+    else if (key === 'company') { ka = (a.company ? '0' : '1') + low(a.company) + ' ' + low(a.name); kb = (b.company ? '0' : '1') + low(b.company) + ' ' + low(b.name); }
+    else { ka = low(a.name); kb = low(b.name); }
+    return ka < kb ? -1 : ka > kb ? 1 : 0;
+  });
+}
+
+function firstName(n) { return String(n || '').split(' ')[0]; }
+function nudgePreview(g) {
+  var ev = STATE.event, place = [ev.venue && String(ev.venue).toLowerCase() !== 'virtual' ? ev.venue : '', ev.city].filter(Boolean).join(', ');
+  return 'Hi ' + (firstName(g.name) || 'there') + ', we\'re getting started' + (place ? ' at ' + place : '') + ' for ' + (ev.title || 'tonight') +
+    ' and wanted to check you\'re still on your way. If your plans changed, no problem at all, just reply and let us know.';
+}
+
+function openNudge(row) {
+  var g = STATE.guests.filter(function(x) { return x.row === row; })[0];
+  NUDGE_ROW = row;
+  var box = document.getElementById('nudge');
+  if (!g) { box.className = ''; return; }
+  document.getElementById('nudgeTitle').textContent = 'Nudge ' + g.name;
+  document.getElementById('nudgeSub').textContent = g.declined ? 'They declined the calendar invite. Nudge anyway?' :
+    (g.nudgedAt ? 'Already nudged at ' + g.nudgedAt + '.' : 'Ask if they\'re still on their way. They can reply either way.');
+  document.getElementById('nudgePreview').textContent = nudgePreview(g);
+  var emailed = g.nudgedAt && g.nudgedAt.indexOf('text') !== 0;
+  var html = '';
+  if (g.canEmail) html += '<button type="button" class="primary" id="nEmail"' + (g.nudgedAt ? ' disabled' : '') + '>' + (emailed ? 'Email sent' : 'Email from Storm King') + '</button>';
+  if (g.canText) html += '<button type="button" class="' + (g.canEmail ? 'ghost' : 'primary') + '" id="nText">Text from this phone</button>';
+  html += '<button type="button" class="ghost" id="nCancel">Cancel</button>';
+  document.getElementById('nudgeActions').innerHTML = html;
+  box.className = 'open';
+}
+
+function sendNudge(channel) {
+  var row = NUDGE_ROW, g = STATE.guests.filter(function(x) { return x.row === row; })[0];
+  if (!g) return;
+  var btn = document.getElementById(channel === 'text' ? 'nText' : 'nEmail');
+  if (btn) { btn.disabled = true; btn.textContent = channel === 'text' ? 'Getting their number…' : 'Sending…'; }
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!res || !res.success) { toast(res && res.error || 'Not sent'); openNudge(row); return; }
+      g.nudgedAt = res.nudgedAt; render();
+      if (channel === 'text') {
+        // A link the user taps (not a script redirect) so phones allow it from inside the page frame.
+        var href = 'sms:' + res.phone + '?&body=' + encodeURIComponent(res.message);
+        document.getElementById('nudgeActions').innerHTML =
+          '<a class="primary" target="_top" href="' + esc(href) + '" id="nOpenSms">Open Messages</a>' +
+          '<button type="button" class="ghost" id="nCancel">Done</button>';
+      } else { document.getElementById('nudge').className = ''; toast('Email sent to ' + g.name); }
+    })
+    .withFailureHandler(function() { toast('No connection, try again'); openNudge(row); })
+    .nudgeGuest(EVENT_ID, KEY, row, channel);
+}
+
+function nudgeAll() {
+  var n = STATE.guests.filter(function(x) { return !x.checkedInAt && !x.nudgedAt && !x.declined && x.canEmail; }).length;
+  if (!n || !confirm('Email ' + n + ' guest' + (n === 1 ? '' : 's') + ' who haven\'t arrived to ask if they\'re still on their way? Anyone who declined or was already nudged is skipped.')) return;
+  var b = document.getElementById('nudgeAllBtn'); b.disabled = true; b.textContent = 'Sending…';
+  google.script.run
+    .withSuccessHandler(function(res) {
+      b.disabled = false;
+      if (res && res.success) toast('Sent ' + res.sent + (res.failed ? ', ' + res.failed + ' not sent' : ''));
+      else toast(res && res.error || 'Not sent');
+      load(true);
+    })
+    .withFailureHandler(function() { b.disabled = false; render(); toast('No connection, try again'); })
+    .nudgeAllNotHere(EVENT_ID, KEY);
+}
+
+function toggle(row) {
+  var g = STATE.guests.filter(function(x) { return x.row === row; })[0];
+  if (!g || STATE.busy[row]) return;
+  var checking = !g.checkedInAt;
+  if (!checking && !confirm('Undo check-in for ' + g.name + '?')) return;
+  var prev = g.checkedInAt;
+  g.checkedInAt = checking ? 'now' : '';   // optimistic
+  STATE.busy[row] = true; render();
+  google.script.run
+    .withSuccessHandler(function(res) {
+      delete STATE.busy[row];
+      if (res && res.success) { g.checkedInAt = res.checkedInAt; if (checking) toast(g.name + ' is in'); }
+      else { g.checkedInAt = prev; toast(res && res.error || 'Not saved, tap again'); }
+      render();
+    })
+    .withFailureHandler(function() { delete STATE.busy[row]; g.checkedInAt = prev; render(); toast('No connection, tap again'); })
+    .setCheckIn(EVENT_ID, KEY, row, checking);
+}
+
+function openWalk(open) {
+  document.getElementById('walk').className = open ? 'open' : '';
+  if (open) {
+    var q = STATE.q.trim().split(/\s+/);
+    if (q[0] && !document.getElementById('wFirst').value) { document.getElementById('wFirst').value = q[0] || ''; document.getElementById('wLast').value = q.slice(1).join(' '); }
+    document.getElementById('wFirst').focus();
+  }
+}
+
+function saveWalk() {
+  var btn = document.getElementById('wSave');
+  var v = function(id) { return document.getElementById(id).value.trim(); };
+  if (!v('wFirst')) { toast('Add a first name'); return; }
+  btn.disabled = true; btn.textContent = 'Adding…';
+  google.script.run
+    .withSuccessHandler(function(res) {
+      btn.disabled = false; btn.textContent = 'Add and check in';
+      if (res && res.success) {
+        ['wFirst', 'wLast', 'wCompany', 'wTitle', 'wEmail'].forEach(function(id) { document.getElementById(id).value = ''; });
+        openWalk(false); toast('Walk-in added and checked in');
+        document.getElementById('q').value = ''; STATE.q = ''; load(true);
+      } else { toast(res && res.error || 'Not saved'); }
+    })
+    .withFailureHandler(function() { btn.disabled = false; btn.textContent = 'Add and check in'; toast('No connection, try again'); })
+    .addWalkIn(EVENT_ID, KEY, { firstName: v('wFirst'), lastName: v('wLast'), company: v('wCompany'), title: v('wTitle'), email: v('wEmail') });
+}
+
+document.getElementById('list').addEventListener('click', function(e) {
+  var p = e.target.closest('button[data-photo]'); if (p) { showPhoto(p.getAttribute('data-photo')); return; }
+  var n = e.target.closest('button[data-nudge]'); if (n) { openNudge(parseInt(n.getAttribute('data-nudge'), 10)); return; }
+  var t = e.target.closest('button[data-time]'); if (t) { openTimeEdit(parseInt(t.getAttribute('data-time'), 10)); return; }
+  var b = e.target.closest('button[data-row]'); if (b) toggle(parseInt(b.getAttribute('data-row'), 10));
+});
+// Edit a check-in time (Stan, 11/6).
+var TIME_ROW = null;
+function openTimeEdit(row) {
+  var g = STATE.guests.filter(function(x) { return x.row === row; })[0];
+  if (!g) return;
+  TIME_ROW = row;
+  document.getElementById('timeTitle').textContent = 'Check-in time for ' + g.name;
+  document.getElementById('timeSub').textContent = 'Now ' + (g.checkedInAt || 'not set') + '. Change it if they actually arrived earlier or later.';
+  document.getElementById('timeInput').value = g.checkedIn24 || '';
+  document.getElementById('timeEdit').className = 'open';
+  setTimeout(function() { try { document.getElementById('timeInput').focus(); } catch (e) {} }, 50);
+}
+function closeTimeEdit() { document.getElementById('timeEdit').className = ''; TIME_ROW = null; }
+function saveTimeEdit() {
+  var row = TIME_ROW, val = document.getElementById('timeInput').value;
+  if (!row) return;
+  if (!/^\d{1,2}:\d{2}$/.test(val)) { toast('Pick a time'); return; }
+  var btn = document.getElementById('tSave');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  google.script.run
+    .withSuccessHandler(function(res) {
+      btn.disabled = false; btn.textContent = 'Save time';
+      if (!res || !res.success) { toast((res && res.error) || 'Not saved'); return; }
+      STATE.guests.forEach(function(x) { if (x.row === row) { x.checkedInAt = res.checkedInAt; x.checkedIn24 = res.checkedIn24; } });
+      closeTimeEdit(); render(); toast('Time saved: ' + res.checkedInAt);
+    })
+    .withFailureHandler(function() { btn.disabled = false; btn.textContent = 'Save time'; toast('No connection, try again'); })
+    .setCheckInTime(EVENT_ID, KEY, row, val);
+}
+document.getElementById('timeBg').addEventListener('click', closeTimeEdit);
+document.getElementById('tCancel').addEventListener('click', closeTimeEdit);
+document.getElementById('tSave').addEventListener('click', saveTimeEdit);
+
+document.getElementById('sort').addEventListener('change', function() { STATE.sort = this.value; render(); });
+document.getElementById('nudgeAllBtn').addEventListener('click', nudgeAll);
+document.getElementById('photoView').addEventListener('click', function() { this.classList.remove('open'); });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') document.getElementById('photoView').classList.remove('open'); });
+document.getElementById('nudgeBg').addEventListener('click', function() { document.getElementById('nudge').className = ''; });
+document.getElementById('nudgeActions').addEventListener('click', function(e) {
+  var id = e.target.id;
+  if (id === 'nEmail') sendNudge('email');
+  else if (id === 'nText') sendNudge('text');
+  else if (id === 'nCancel') document.getElementById('nudge').className = '';
+  else if (id === 'nOpenSms') setTimeout(function() { document.getElementById('nudge').className = ''; }, 300);
+});
+document.getElementById('q').addEventListener('input', function() { STATE.q = this.value; render(); });
+Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(b) {
+  b.addEventListener('click', function() {
+    STATE.filter = b.getAttribute('data-f');
+    Array.prototype.forEach.call(document.querySelectorAll('.tabs button'), function(x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    render();
+  });
+});
+document.getElementById('walkBtn').addEventListener('click', function() { openWalk(true); });
+document.getElementById('walkBg').addEventListener('click', function() { openWalk(false); });
+document.getElementById('wCancel').addEventListener('click', function() { openWalk(false); });
+document.getElementById('wSave').addEventListener('click', saveWalk);
+
+load(false);
+setInterval(function() { if (!document.hidden && !Object.keys(STATE.busy).length) load(true); }, 20000);
+// CV78 UX: one-time "add to home screen" tip on phones, hidden once dismissed or when already installed.
+function hideA2hs() { var t = document.getElementById('a2hs'); if (t) t.hidden = true; try { localStorage.setItem('skA2hsSeen', '1'); } catch (e) {} }
+(function() {
+  try {
+    var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone;
+    var phone = /iPhone|iPad|Android/i.test(navigator.userAgent || '');
+    var seen = null; try { seen = localStorage.getItem('skA2hsSeen'); } catch (e) {}
+    if (phone && !standalone && !seen) { var t = document.getElementById('a2hs'); if (t) t.hidden = false; }
+  } catch (e2) {}
+})();
+// CV78: catch up as soon as the phone is picked up again, and say clearly when it's offline.
+document.addEventListener('visibilitychange', function() { if (!document.hidden && !Object.keys(STATE.busy).length) load(true); });
+function setOffline(on) { var el = document.getElementById('offline'); if (el) el.hidden = !on; }
+window.addEventListener('offline', function() { setOffline(true); });
+window.addEventListener('online', function() { setOffline(false); load(true); });
+</script>
+</body>
+</html>

@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include_('BrandStyles') ?>
+  <style>
+    /* FaceBookShare.txt — read-only sponsor-facing guest list, brand-retrofitted.
+       Served at ?view=facebook&event={slug}&token={shareToken}.
+       Shows approved guests (name, title, photo, bio, LinkedIn) in a card grid,
+       with not-approved guests in a compact section at the bottom. Auto-polls
+       every 30s and reconciles DOM changes without a full re-render.
+       Sponsor notes/comments removed (CODE_VERSION 36) — no per-guest note UI
+       on this page. Underlying sponsorFeedback data in the Enrichment sheet is
+       untouched; re-adding the UI is the only step needed to restore the feature. */
+
+    /* ── Page-specific overrides on top of BrandStyles ── */
+    body.sken {
+      padding: 0;
+      min-height: 100vh;
+    }
+
+    /* Hero header */
+    .hero {
+      background: var(--sken-green-deep);
+      padding: 16px 40px 44px; color: var(--sken-white); text-align: center;
+    }
+    .hero-label {
+      display: inline-block; padding: 6px 20px; border-radius: 20px;
+      background: rgba(255,255,255,0.15); font-size: 12px; font-weight: 600;
+      letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 24px;
+      color: var(--sken-cream);
+    }
+    .hero h1 {
+      font-family: var(--sken-font-serif);
+      font-size: 34px; font-weight: 400; letter-spacing: -0.01em;
+      margin-bottom: 16px; line-height: 1.2; max-width: 700px;
+      margin-left: auto; margin-right: auto; word-wrap: break-word;
+      color: var(--sken-white);
+    }
+    .hero-sponsor {
+      font-size: 17px; opacity: 0.92; font-weight: 400; margin-top: 4px;
+      color: var(--sken-cream);
+    }
+    .hero-sponsor strong {
+      font-weight: 600; opacity: 1;
+    }
+    .hero-date {
+      font-size: 15px; opacity: 0.78; margin-top: 10px; font-weight: 500;
+      color: var(--sken-cream);
+    }
+
+    /* Content area */
+    .content { max-width: 960px; margin: 0 auto; padding: 32px 24px 48px; }
+
+    .guest-count {
+      text-align: center; font-size: 14px; color: var(--sken-green-deep); margin-bottom: 28px;
+      font-weight: 700; letter-spacing: 0.18em; text-transform: uppercase;
+    }
+
+    /* Guest cards grid */
+    .guest-grid {
+      display: grid; gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    }
+
+    .guest-card {
+      background: var(--sken-white); border-radius: var(--sken-radius); padding: 20px 24px;
+      box-shadow: var(--sken-shadow-sm);
+      transition: all 0.2s ease;
+      border-left: 4px solid var(--sken-sage);
+    }
+    .guest-card:hover { box-shadow: var(--sken-shadow-md); transform: translateY(-2px); }
+    .guest-card-top { display: flex; align-items: flex-start; gap: 18px; margin-bottom: 14px; }
+
+    .guest-avatar {
+      width: 96px; height: 96px; min-width: 96px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--sken-cream), var(--sken-sage));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 32px; font-weight: 700; color: var(--sken-green-deep); overflow: hidden;
+      flex-shrink: 0;
+      font-family: var(--sken-font-serif);
+    }
+    .guest-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+    .gc-info { flex: 1; text-align: left; }
+    .gc-name {
+      font-family: var(--sken-font-serif);
+      font-size: 17px; font-weight: 400; color: var(--sken-text-dark);
+      letter-spacing: -0.01em; margin-bottom: 3px;
+    }
+    .gc-title { font-size: 13px; color: var(--sken-text-mid); line-height: 1.4; }
+    .gc-bio { font-size: 13px; color: var(--sken-text-mid); line-height: 1.6; text-align: left; margin-bottom: 10px; }
+    .gc-bio.empty { color: var(--sken-sage); font-style: italic; }
+
+    .gc-linkedin {
+      display: inline-flex; align-items: center; gap: 4px; margin-top: 8px;
+      padding: 3px 10px; border-radius: 6px; background: var(--sken-cream);
+      font-size: 11px; font-weight: 600; color: var(--sken-green-deep); text-decoration: none;
+    }
+    .gc-linkedin:hover { background: var(--sken-sage); color: var(--sken-green-deep); text-decoration: none; }
+
+    /* Not-approved guests -- compact, opaque section */
+    .not-approved-section {
+      margin-top: 32px;
+      padding-top: 24px;
+      border-top: 1px solid var(--sken-sage);
+    }
+    .not-approved-label {
+      text-align: center; font-size: 11px; color: var(--sken-green-mid);
+      font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em;
+      margin-bottom: 16px;
+    }
+    .not-approved-grid {
+      display: grid; gap: 8px;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    }
+    .na-card {
+      background: var(--sken-white); border-radius: 10px; padding: 12px 16px;
+      display: flex; align-items: center; gap: 10px;
+      opacity: 0.7;
+      box-shadow: var(--sken-shadow-sm);
+    }
+    .na-name { font-size: 13px; font-weight: 600; color: var(--sken-text-dark); }
+    .na-title { font-size: 11px; color: var(--sken-text-mid); }
+
+    /* Loading */
+    .loading { text-align: center; padding: 100px 20px; color: var(--sken-green-mid); }
+    .spinner { display: inline-block; width: 40px; height: 40px; border: 4px solid var(--sken-sage); border-top-color: var(--sken-green-deep); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Skeleton shimmer for initial cold-start (sits inside dark-green hero skeleton) */
+    .skeleton-bar { height: 14px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; margin-bottom: 10px; }
+    .skeleton-bar.wide { width: 70%; margin: 0 auto 10px; }
+    .skeleton-bar.medium { width: 50%; margin: 0 auto 10px; }
+    .skeleton-bar.narrow { width: 30%; margin: 0 auto 24px; }
+    .skeleton-card { background: var(--sken-white); border-radius: var(--sken-radius); padding: 20px 24px; box-shadow: var(--sken-shadow-sm); }
+    .skeleton-card-top { display: flex; gap: 18px; align-items: flex-start; margin-bottom: 14px; }
+    .skeleton-avatar { width: 96px; height: 96px; min-width: 96px; border-radius: 50%; background: linear-gradient(90deg, var(--sken-cream) 25%, var(--sken-sage) 50%, var(--sken-cream) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; flex-shrink: 0; }
+    .skeleton-lines { flex: 1; }
+    .skeleton-line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--sken-cream) 25%, var(--sken-sage) 50%, var(--sken-cream) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; margin-bottom: 8px; }
+    .skeleton-lines .skeleton-line:nth-child(1) { width: 60%; }
+    .skeleton-lines .skeleton-line:nth-child(2) { width: 40%; }
+    .skeleton-bio { margin-top: 4px; }
+    .skeleton-bio .skeleton-line:nth-child(1) { width: 95%; }
+    .skeleton-bio .skeleton-line:nth-child(2) { width: 88%; }
+    .skeleton-bio .skeleton-line:nth-child(3) { width: 72%; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Error */
+    .error-page { text-align: center; padding: 100px 20px; }
+    .error-page h2 { font-family: var(--sken-font-serif); font-size: 26px; color: var(--sken-green-deep); margin-bottom: 8px; font-weight: 400; }
+    .error-page p { font-size: 14px; color: var(--sken-text-mid); }
+
+    @media (max-width: 640px) {
+      .hero { padding: 12px 20px 32px; }
+      .hero h1 { font-size: 24px; }
+      .hero-sponsor { font-size: 15px; }
+      .hero-date { font-size: 14px; }
+      .content { padding: 20px 16px 40px; }
+      .guest-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── Accessibility ── */
+    button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--sken-green-deep);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  /* CV77 QA: thumb-sized LinkedIn links on phones. */
+  @media (pointer: coarse) { .gc-linkedin { min-height: 36px; display: inline-flex; align-items: center; } }
+  </style>
+</head>
+<body class="sken">
+
+  <?!= include_('BrandHeader') ?>
+
+  <div id="app">
+    <!-- Branded skeleton shown during GAS cold start -->
+    <div class="hero" style="padding:16px 40px 44px;text-align:center">
+      <div class="skeleton-bar narrow" style="margin:0 auto 20px;width:100px;height:22px;border-radius:20px"></div>
+      <div class="skeleton-bar wide" style="height:28px;margin-bottom:12px"></div>
+      <div class="skeleton-bar medium" style="height:14px;margin-bottom:8px"></div>
+      <div class="skeleton-bar narrow" style="height:12px"></div>
+    </div>
+    <div style="max-width:960px;margin:0 auto;padding:32px 24px 48px">
+      <div class="skeleton-bar narrow" style="margin:0 auto 28px;height:12px"></div>
+      <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(380px,1fr))">
+        <div class="skeleton-card"><div class="skeleton-card-top"><div class="skeleton-avatar"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div><div class="skeleton-bio"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+        <div class="skeleton-card"><div class="skeleton-card-top"><div class="skeleton-avatar"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div><div class="skeleton-bio"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+        <div class="skeleton-card"><div class="skeleton-card-top"><div class="skeleton-avatar"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div><div class="skeleton-bio"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+        <div class="skeleton-card"><div class="skeleton-card-top"><div class="skeleton-avatar"></div><div class="skeleton-lines"><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div><div class="skeleton-bio"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <?!= include_('BrandFooter') ?>
+
+<script>
+// ── Server-injected data (eliminates round trip #2 and #3) ──
+var INJECTED_DATA = <?!= injectedData ?>;
+var INJECTED_EVENT_ID = <?!= JSON.stringify(injectedEventId || '') ?>;
+var INJECTED_TOKEN = <?!= JSON.stringify(injectedToken || '') ?>;
+
+function esc(s) { return s ? String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;') : ''; }
+
+// Stable guest key for DOM ids & lookups -- survives sort/filter/RSVP arrivals
+function guestKey(name) {
+  return (name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+// Safe string for single-quoted onclick= attributes
+function escAttr(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+
+function initials(name) {
+  if (!name) return '?';
+  var parts = name.trim().split(/\s+/);
+  return parts.length >= 2 ? (parts[0][0] + parts[parts.length-1][0]).toUpperCase() : name[0].toUpperCase();
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  var d = new Date(dateStr + 'T00:00:00');
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+function datePrefix(dateStr) {
+  if (!dateStr) return '';
+  var d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+// ── Per-guest HTML builders (shared between render and reconcile) ──
+function buildAvatarHTML(g) {
+  var k = guestKey(g.name);
+  if (g.photoBase64) {
+    return '<div class="guest-avatar" id="photo-' + k + '" data-photo="base64"><img src="' + g.photoBase64 + '" alt="" onerror="this.parentElement.innerHTML=\'' + initials(g.name) + '\'"></div>';
+  } else if (g.photoUrl) {
+    return '<div class="guest-avatar" id="photo-' + k + '" data-photo="url"><img src="' + esc(g.photoUrl) + '" alt="" onerror="this.parentElement.innerHTML=\'' + initials(g.name) + '\'"></div>';
+  } else if (g.photoFileId) {
+    return '<div class="guest-avatar" id="photo-' + k + '" data-photo="fileid" data-fileid="' + esc(g.photoFileId) + '">' + initials(g.name) + '</div>';
+  }
+  return '<div class="guest-avatar" id="photo-' + k + '" data-photo="none">' + initials(g.name) + '</div>';
+}
+
+function buildBioHTML(g) {
+  return g.bio
+    ? '<div class="gc-bio">' + esc(g.bio) + '</div>'
+    : '<div class="gc-bio empty">Bio coming soon</div>';
+}
+
+function buildLinkedinHTML(g) {
+  if (!g.linkedinUrl) return '';
+  return '<a class="gc-linkedin" href="' + esc(g.linkedinUrl) + '" target="_blank" rel="noopener noreferrer">' +
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="#0077b5"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>' +
+    ' LinkedIn</a>';
+}
+
+function renderGuestCard(g) {
+  var k = guestKey(g.name);
+  return '<div class="guest-card" data-guest-key="' + k + '">' +
+    '<div class="guest-card-top">' +
+      buildAvatarHTML(g) +
+      '<div class="gc-info">' +
+        '<div class="gc-name" data-field="name">' + esc(g.name) + '</div>' +
+        '<div class="gc-title" data-field="title">' + esc(g.titleOrg) + '</div>' +
+        '<div data-field="linkedin-wrap">' + buildLinkedinHTML(g) + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div data-field="bio-wrap">' + buildBioHTML(g) + '</div>' +
+  '</div>';
+}
+
+function render(data) {
+  var ev = data.event;
+  var guests = data.guests;
+
+  var html = '';
+
+  // Hero header — Storm King hosts, sponsor is credited.
+  // CV41: H1 name follows the LP title fallback chain (externalEventName →
+  // eventTopic → eventName) so editing External Event Name (Col W) syncs
+  // the LP, RSVP form, and Guest List titles. Date prefix kept — it's a
+  // Guest List-specific convention that the LP intentionally omits.
+  var titleName = ev.externalEventName || ev.eventTopic || ev.eventName;
+  var displayName = (ev.eventDate ? datePrefix(ev.eventDate) + ' ' : '') + titleName;
+  var venueCityLine = '';
+  if (ev.venue && ev.venue !== 'Virtual') {
+    venueCityLine = ev.venue;
+    if (ev.city) venueCityLine += ', ' + ev.city;
+  }
+  html += '<div class="hero">' +
+    '<div class="hero-label">Guest List</div>' +
+    '<h1>' + esc(displayName) + '</h1>' +
+    (ev.hostSponsorLine ? '<div class="hero-sponsor">' + esc(ev.hostSponsorLine) + '</div>' : '') +
+    (venueCityLine ? '<div class="hero-date">' + esc(venueCityLine) + '</div>' : '') +
+    (ev.eventDate ? '<div class="hero-date">' + formatDate(ev.eventDate) + '</div>' : '') +
+  '</div>';
+
+  // Separate approved and not-approved guests
+  var approvedGuests = guests.filter(function(g) { return !g.notApproved; });
+  var notApprovedGuests = guests.filter(function(g) { return g.notApproved; });
+
+  // Content
+  html += '<div class="content">';
+  html += '<div class="guest-count">' + approvedGuests.length + ' confirmed guest' + (approvedGuests.length !== 1 ? 's' : '') + '</div>';
+
+  // Sort approved guests alphabetically by first name
+  approvedGuests.sort(function(a, b) {
+    var aFirst = (a.name || '').trim().split(/\s+/)[0] || '';
+    var bFirst = (b.name || '').trim().split(/\s+/)[0] || '';
+    return aFirst.toLowerCase().localeCompare(bFirst.toLowerCase());
+  });
+
+  // Approved guest grid
+  html += '<div class="guest-grid">';
+  approvedGuests.forEach(function(g) {
+    html += renderGuestCard(g);
+  });
+  html += '</div>'; // guest-grid
+
+  // Not-approved guests — compact format at bottom (name + title only, smaller, opaque)
+  if (notApprovedGuests.length > 0) {
+    notApprovedGuests.sort(function(a, b) {
+      var aFirst = (a.name || '').trim().split(/\s+/)[0] || '';
+      var bFirst = (b.name || '').trim().split(/\s+/)[0] || '';
+      return aFirst.toLowerCase().localeCompare(bFirst.toLowerCase());
+    });
+
+    html += '<div class="not-approved-section">';
+    html += '<div class="not-approved-label">RSVPs - Not Approved</div>';
+    html += '<div class="not-approved-grid">';
+    notApprovedGuests.forEach(function(g) {
+      html += '<div class="na-card">' +
+        '<div>' +
+          '<div class="na-name">' + esc(g.name) + '</div>' +
+          '<div class="na-title">' + esc(g.titleOrg) + '</div>' +
+        '</div>' +
+      '</div>';
+    });
+    html += '</div>'; // not-approved-grid
+    html += '</div>'; // not-approved-section
+  }
+
+  // Empty state
+  if (approvedGuests.length === 0 && notApprovedGuests.length === 0) {
+    html += '<div style="text-align:center;padding:40px;color:#6b8f82">' +
+      '<p style="font-size:16px;font-weight:600;margin-bottom:8px">Guest list coming soon</p>' +
+      '<p style="font-size:13px">Check back as RSVPs come in.</p>' +
+    '</div>';
+  }
+
+  html += '</div>'; // content
+
+  // (Footer is rendered outside #app via the BrandFooter include — no JS-built footer here.)
+  // (Last-updated timestamp intentionally omitted — sponsors don't need it and it
+  //  dragged the eye past the final guest card. Polling still refreshes data silently.)
+
+  document.getElementById('app').innerHTML = html;
+
+  // Lazy-load photos that have a fileId but no base64 yet
+  lazyLoadPhotos(guests);
+}
+
+// ── Lazy-load photos in parallel batches from server ──
+function lazyLoadPhotos(guests) {
+  var needsPhoto = [];
+  guests.forEach(function(g) {
+    if (g.photoFileId && !g.photoUrl && !g.photoBase64) {
+      needsPhoto.push({ key: guestKey(g.name), name: g.name, fileId: g.photoFileId });
+    }
+  });
+
+  if (needsPhoto.length === 0) return;
+
+  // Split into batches of 4 for parallel loading
+  var batchSize = 4;
+  var batches = [];
+  for (var b = 0; b < needsPhoto.length; b += batchSize) {
+    batches.push(needsPhoto.slice(b, b + batchSize));
+  }
+
+  function processBatch(batchIdx) {
+    if (batchIdx >= batches.length) return;
+    var batch = batches[batchIdx];
+    var fileIds = batch.map(function(item) { return item.fileId; });
+
+    google.script.run
+      .withSuccessHandler(function(photoMap) {
+        // photoMap = { fileId: base64DataUrl, ... }
+        batch.forEach(function(item) {
+          var dataUrl = photoMap[item.fileId];
+          if (dataUrl) {
+            var el = document.getElementById('photo-' + item.key);
+            if (el) {
+              el.innerHTML = '<img src="' + dataUrl + '" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML=\'' + initials(item.name) + '\'">';
+              el.setAttribute('data-photo', 'base64');
+            }
+            // Mirror into _currentData so reconcile doesn't re-trigger
+            if (_currentData && _currentData.guests) {
+              for (var gi = 0; gi < _currentData.guests.length; gi++) {
+                if (guestKey(_currentData.guests[gi].name) === item.key) {
+                  _currentData.guests[gi].photoBase64 = dataUrl;
+                  break;
+                }
+              }
+            }
+          }
+        });
+        // Process next batch
+        processBatch(batchIdx + 1);
+      })
+      .withFailureHandler(function() {
+        processBatch(batchIdx + 1);
+      })
+      .getPhotoBatch(fileIds);
+  }
+
+  processBatch(0);
+}
+
+// ── Auto-refresh: quietly poll for changes every 30s ──
+var _currentData = null;
+var _pollEventId = null;
+var _pollToken = null;
+
+// ── Structural fingerprint: only fires a full re-render if the guest set
+//    or approval state changes. Per-field changes are handled by reconcile. ──
+function structuralFingerprint(data) {
+  if (!data || !data.guests) return '';
+  return data.guests.map(function(g) {
+    return guestKey(g.name) + '|' + (g.notApproved ? '1' : '0');
+  }).sort().join(';');
+}
+
+// Merge forward: preserve already-loaded photoBase64
+function mergeFreshData(freshData) {
+  if (!freshData || !freshData.guests) return freshData;
+  var photoMap = {};
+  if (_currentData && _currentData.guests) {
+    _currentData.guests.forEach(function(g) {
+      if (g.photoBase64) photoMap[guestKey(g.name)] = g.photoBase64;
+    });
+  }
+  freshData.guests.forEach(function(g) {
+    var k = guestKey(g.name);
+    if (!g.photoBase64 && photoMap[k]) g.photoBase64 = photoMap[k];
+  });
+  return freshData;
+}
+
+// Reconcile per-guest fields into existing DOM — no destroy/rebuild.
+function reconcile(freshData) {
+  if (!freshData || !freshData.guests) return;
+
+  // Structural changes (added/removed guest, notApproved flip) → fall back to full render
+  if (structuralFingerprint(freshData) !== structuralFingerprint(_currentData)) {
+    _currentData = freshData;
+    render(freshData);
+    return;
+  }
+
+  freshData.guests.forEach(function(g) {
+    var k = guestKey(g.name);
+    var card = document.querySelector('.guest-card[data-guest-key="' + k + '"]');
+    if (!card) return; // structural fingerprint should have caught this; defensive
+
+    // Title
+    var titleEl = card.querySelector('[data-field="title"]');
+    if (titleEl && titleEl.innerHTML !== esc(g.titleOrg)) titleEl.innerHTML = esc(g.titleOrg);
+
+    // Bio
+    var bioWrap = card.querySelector('[data-field="bio-wrap"]');
+    if (bioWrap) {
+      var newBio = buildBioHTML(g);
+      if (bioWrap.innerHTML !== newBio) bioWrap.innerHTML = newBio;
+    }
+
+    // LinkedIn
+    var liWrap = card.querySelector('[data-field="linkedin-wrap"]');
+    if (liWrap) {
+      var newLi = buildLinkedinHTML(g);
+      if (liWrap.innerHTML !== newLi) liWrap.innerHTML = newLi;
+    }
+
+    // Photo — only update if source changed and we're not already showing base64
+    var photoEl = card.querySelector('.guest-avatar');
+    if (photoEl) {
+      var currentSrc = photoEl.getAttribute('data-photo');
+      if (g.photoBase64 && currentSrc !== 'base64') {
+        photoEl.innerHTML = '<img src="' + g.photoBase64 + '" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML=\'' + initials(g.name) + '\'">';
+        photoEl.setAttribute('data-photo', 'base64');
+      } else if (!g.photoBase64 && g.photoFileId && currentSrc === 'none') {
+        photoEl.setAttribute('data-photo', 'fileid');
+        photoEl.setAttribute('data-fileid', g.photoFileId);
+      }
+    }
+
+  });
+
+  // Update last-updated timestamp in place if present
+  _currentData = freshData;
+
+  // Lazy-load any newly-arrived photos
+  lazyLoadPhotos(freshData.guests);
+}
+
+function pollForUpdates() {
+  if (!_pollEventId || !_pollToken) return;
+  google.script.run
+    .withSuccessHandler(function(freshData) {
+      if (!freshData || !freshData.guests) return;
+      mergeFreshData(freshData);
+      reconcile(freshData);
+    })
+    .withFailureHandler(function() { /* silent — retry next cycle */ })
+    .getShareFaceBookData(_pollEventId, _pollToken);
+}
+
+function startPolling() {
+  google.script.url.getLocation(function(loc) {
+    _pollEventId = loc.parameter.event;
+    _pollToken = loc.parameter.token;
+    if (_pollEventId && _pollToken) {
+      setInterval(pollForUpdates, 30000); // every 30 seconds
+    }
+  });
+}
+
+function init() {
+  // Use server-injected data if available (instant render — no round trips)
+  if (INJECTED_DATA) {
+    _currentData = INJECTED_DATA;
+    render(INJECTED_DATA);
+    startPolling();
+    return;
+  }
+
+  // Fallback: fetch from server (should not happen with template injection)
+  google.script.url.getLocation(function(loc) {
+    var eventId = loc.parameter.event;
+    var token = loc.parameter.token;
+
+    if (!eventId || !token) {
+      document.getElementById('app').innerHTML = '<div class="error-page"><h2>Access Denied</h2><p>This link is invalid or has expired.</p></div>';
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(function(data) {
+        if (!data) {
+          document.getElementById('app').innerHTML = '<div class="error-page"><h2>Access Denied</h2><p>Invalid or expired link. Contact your Storm King representative.</p></div>';
+          return;
+        }
+        _currentData = data;
+        _pollEventId = eventId;
+        _pollToken = token;
+        render(data);
+        setInterval(pollForUpdates, 30000);
+      })
+      .withFailureHandler(function(err) {
+        document.getElementById('app').innerHTML = '<div class="error-page"><h2>Error</h2><p>' + esc(err.message) + '</p></div>';
+      })
+      .getShareFaceBookData(eventId, token);
+  });
+}
+
+if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }
+</script>
+
+</body>
+</html>

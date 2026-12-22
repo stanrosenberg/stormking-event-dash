@@ -1,0 +1,1151 @@
+<!--
+  SponsorRecap.html · CODE_VERSION 77 · Post-event sponsor recap (see Recap.gs).
+  CV77: "Event notes" log in place of the single notes box: typed notes
+  (Summary, Highlight, Follow-up, Intro request, Feedback, Other), optionally
+  about a guest, each marked in or out of the sponsor version, follow-ups can
+  be ticked done, any teammate can add from a phone ("+ Note" in the toolbar
+  or the Note button on a guest's row).
+  Staff only. Built to be printed to PDF or copied into an email/QBR deck.
+  "Include names" is off by default: the sponsor version shows title + company
+  unless you choose otherwise. "Internal details" (no-shows, guests screened
+  out as agency/consultant) is for the team and never prints when switched off.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --deep: #17453F; --primary: #225C53; --sage: #9CA77E; --sage-light: #C3CEA4; --olive: #5F6C40;
+      --bg: #F3F4EE; --line: #DCE2D3; --text: #3B4746; --muted: #5E6B69; --tint: #E8F1EF;
+      --serif: 'Newsreader', Georgia, serif; --sans: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 16px; line-height: 1.5; }
+    button, input, textarea { font-family: inherit; }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 0 16px 64px; }
+
+    .top { background: var(--deep); border-top: 4px solid var(--sage); color: #fff; }
+    .top .wrap { padding-top: 28px; padding-bottom: 28px; }
+    .label { font-size: 12px; font-weight: 800; letter-spacing: 2.4px; text-transform: uppercase; color: var(--sage-light); }
+    h1 { font-family: var(--serif); font-weight: 600; font-size: 34px; line-height: 1.12; margin: 8px 0 6px; letter-spacing: -0.4px; }
+    .meta { color: #D3E3DF; font-size: 15px; }
+    .meta strong { color: #fff; font-weight: 700; }
+
+    .toolbar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+    .toolbar .wrap { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding-top: 12px; padding-bottom: 12px; }
+    .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--deep); min-height: 40px; cursor: pointer; }
+    .switch input { width: 20px; height: 20px; accent-color: var(--primary); }
+    .spacer { flex: 1; }
+    .btn { min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--primary); background: #fff; color: var(--primary); font-size: 14px; font-weight: 800; cursor: pointer; }
+    .btn.primary { background: var(--primary); color: #fff; }
+
+    section { margin-top: 28px; }
+    h2 { font-family: var(--serif); font-weight: 600; font-size: 24px; color: var(--deep); margin: 0 0 12px; }
+    .note { font-size: 14px; color: var(--muted); margin: -4px 0 12px; }
+    .banner { background: #FBEBD9; color: #8A4B12; border-radius: 12px; padding: 12px 16px; font-size: 14px; margin-top: 20px; }
+
+    .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+    .tile { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+    .tile b { display: block; font-family: var(--serif); font-size: 34px; font-weight: 600; color: var(--deep); line-height: 1.1; }
+    .tile span { font-size: 13px; font-weight: 700; color: var(--muted); }
+    .tile small { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+    /* CV78: attendance fixes, partner follow-up, post-event emails */
+    details.fix { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 4px 16px; }
+    details.fix summary { cursor: pointer; font-weight: 800; color: var(--primary); min-height: 44px; display: flex; align-items: center; }
+    .fix-list { list-style: none; margin: 0 0 12px; padding: 0; }
+    .fix-list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+    .fix-list li > div { flex: 1; min-width: 0; }
+    .fix-list small { color: var(--muted); display: block; }
+    .came { min-height: 36px; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 800; cursor: pointer; border: 1.5px solid var(--primary); background: #fff; color: var(--primary); white-space: nowrap; }
+    .came[aria-pressed="true"] { background: var(--primary); color: #fff; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+    .form-grid input, .pf-new input[type=text] { width: 100%; min-height: 42px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; }
+    .pf-new { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    .pf-new input[type=text] { flex: 1 1 220px; }
+    .pf-links { list-style: none; padding: 0; margin: 12px 0 0; }
+    .pf-links li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+    .pf-links li b { color: var(--deep); }
+    .pf-links .off { color: var(--muted); text-decoration: line-through; }
+    .linkish { background: none; border: 0; color: var(--primary); font-weight: 800; font-size: 14px; text-decoration: underline; cursor: pointer; min-height: 36px; padding: 0 4px; }
+    .q-High { color: #1E6B3A; font-weight: 800; } .q-Medium { color: #8A6A12; font-weight: 800; } .q-Low { color: #8A4B12; font-weight: 800; }
+    .help-yes { background: #FBEBD9; color: #8A4B12; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 800; }
+    .draft-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    /* CV78: photos & files */
+    .assets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .asset { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; break-inside: avoid; }
+    .asset img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--tint); }
+    .asset .file-card { aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-weight: 700; color: var(--deep); background: var(--tint); word-break: break-word; font-size: 14px; }
+    .asset .a-body { padding: 8px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+    .asset .a-cap { color: var(--muted); }
+    .asset .a-tools { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+    .asset.is-private { opacity: .75; }
+    .asset .badge { font-size: 11px; font-weight: 800; color: #8A4B12; background: #FBEBD9; border-radius: 999px; padding: 2px 8px; align-self: flex-start; }
+    .uploader { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+    .uploader input[type=url], .uploader input[type=text] { flex: 1 1 200px; min-height: 42px; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; }
+    .progress { font-size: 14px; color: var(--muted); }
+    /* CV78: email previews */
+    .mail { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-top: 12px; }
+    .mail h3 { margin: 0 0 2px; font-size: 17px; color: var(--deep); }
+    .mail .src { font-size: 12px; color: var(--muted); }
+    .mail label.f { display: block; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px; }
+    .mail input.subj, .mail textarea { width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; font-size: 16px; font-family: inherit; line-height: 1.5; }
+    .mail textarea { min-height: 260px; resize: vertical; }
+    .mail .tpl { background: var(--bg); border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+    .warn-line { background: #FBEBD9; color: #8A4B12; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-top: 10px; }
+    .fu-list { list-style: none; margin: 0; padding: 0; }
+    .sc-card { border-top: 1px solid var(--line); padding: 10px 0; }
+    .sc-text { white-space: pre-wrap; font: inherit; font-size: 14px; margin: 6px 0 8px; }
+    .li-text { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; line-height: 1.5; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+    .li-opt { display: flex; gap: 8px; align-items: center; margin: 10px 0 6px; font-size: 14px; }
+    .li-extra { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+    .fu-list li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+    .fu-list li b { color: var(--deep); }
+    .fu-list .ans { flex-basis: 100%; color: var(--muted); }
+    /* CV78: event-day bar, checklist, offline */
+    .dayBar { position: relative; z-index: 4; background: var(--deep); color: #fff; }
+    .dayBar .wrap { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; padding-top: 10px; padding-bottom: 10px; }
+    .day-count { flex: 1 1 140px; display: flex; align-items: baseline; gap: 8px; }
+    .day-count b { font-family: var(--serif); font-size: 30px; line-height: 1; }
+    .day-count span { font-size: 14px; color: #D3E3DF; }
+    .dayBar .btn { border-color: #C3CEA4; background: transparent; color: #fff; }
+    .dayBar .btn.primary { background: #C3CEA4; color: var(--deep); border-color: #C3CEA4; }
+    .offline { position: sticky; top: 0; z-index: 8; background: #8A4B12; color: #fff; text-align: center; font-size: 14px; font-weight: 700; padding: 8px 12px; }
+    .checklist { list-style: none; margin: 0; padding: 0; }
+    .checklist li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+    .checklist li:first-child { border-top: 0; }
+    .checklist .tick { flex: 0 0 26px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); background: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; padding: 0; cursor: default; }
+    .checklist button.tick { cursor: pointer; }
+    .checklist .is-done .tick { background: var(--primary); border-color: var(--primary); }
+    .checklist .ck-label { font-weight: 700; color: var(--deep); }
+    .checklist .is-done .ck-label { color: var(--muted); }
+    .checklist small { display: block; color: var(--muted); font-size: 13px; }
+    .ck-progress { height: 8px; border-radius: 99px; background: var(--tint); overflow: hidden; margin: 0 0 12px; }
+    .ck-progress i { display: block; height: 100%; background: var(--primary); }
+    @media print { .dayBar, .offline, .internal, #goSponsor { display: none !important; } }  /* CV78: internal sections never print */
+    /* CV78: Who came */
+    .book { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+    .bk { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; gap: 12px; }
+    .bk .av { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 50%; background: var(--tint); color: var(--deep); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; overflow: hidden; }
+    .bk .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .bk .bk-main { min-width: 0; flex: 1; }
+    .bk b { display: block; font-family: var(--serif); font-size: 18px; color: var(--deep); font-weight: 600; }
+    .bk .bk-sub { font-size: 13px; color: var(--muted); }
+    .bk .bk-links { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font-size: 13px; }
+    .bk .bk-links a { color: var(--primary); font-weight: 700; word-break: break-all; min-height: 28px; display: inline-flex; align-items: center; }
+    .bk .bk-tag { display: inline-block; font-size: 11px; font-weight: 800; color: var(--muted); background: var(--bg); border-radius: 999px; padding: 2px 8px; margin-top: 6px; }
+    .bk details { margin-top: 6px; font-size: 13px; color: var(--text); } .bk summary { cursor: pointer; color: var(--primary); font-weight: 700; }
+    @media print { .uploader, .a-tools, .mail, #fuSection, #nmSection, .asset.is-private { display: none !important; } }
+    @media (max-width: 560px) { .form-grid { grid-template-columns: 1fr; } }
+    .bars { display: grid; gap: 10px; }
+    .bar-row { display: grid; grid-template-columns: 150px 1fr 36px; gap: 10px; align-items: center; font-size: 14px; }
+    .bar { height: 12px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: var(--primary); border-radius: 99px; }
+    .bar-row b { text-align: right; color: var(--deep); }
+
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { background: var(--tint); color: var(--primary); border-radius: 999px; padding: 6px 12px; font-size: 14px; font-weight: 700; }
+    .pill em { font-style: normal; opacity: .7; font-weight: 600; margin-left: 4px; }
+
+    table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; font-size: 14px; }
+    th { text-align: left; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); background: var(--bg); padding: 10px 12px; }
+    td { padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+    td.co { font-weight: 700; color: var(--deep); }
+    .muted { color: var(--muted); }
+
+    textarea { width: 100%; min-height: 120px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; line-height: 1.5; background: #fff; color: var(--text); }
+    textarea:focus { outline: none; border-color: var(--primary); }
+    /* CV77 event notes */
+    .composer { display: grid; gap: 12px; }
+    .types { display: flex; flex-wrap: wrap; gap: 8px; }
+    .types button { min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--primary); font-size: 14px; font-weight: 700; cursor: pointer; }
+    .types button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .field { width: 100%; min-height: 48px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 12px; font-size: 16px; background: #fff; color: var(--text); }
+    .field:focus { outline: none; border-color: var(--primary); }
+    .composer-foot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+    .notes-list { display: grid; gap: 10px; margin-top: 14px; }
+    .n { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+    .n.is-internal { border-left: 4px solid #E7B98A; }
+    .n.is-done .n-text { color: var(--muted); text-decoration: line-through; }
+    .n-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--muted); }
+    .n-type { font-size: 12px; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; border-radius: 999px; padding: 3px 10px; background: var(--tint); color: var(--primary); }
+    .n-type.t-follow-up, .n-type.t-intro-request { background: #FBEBD9; color: #8A4B12; }
+    .n-type.t-feedback { background: #EEF0E4; color: var(--olive); }
+    .n-guest { font-weight: 700; color: var(--deep); }
+    .n-text { white-space: pre-wrap; margin: 8px 0 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+    .n-meta { font-size: 12px; color: var(--muted); margin-top: 8px; }
+    .n-actions { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 10px; }
+    .n-actions .switch { min-height: 36px; font-size: 13px; }
+    .link { background: none; border: none; color: var(--primary); font-weight: 800; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 40px; min-width: 44px; padding: 0 6px; }
+    .link.danger { color: #9B2C2C; }
+    .note-btn { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--line); background: #fff; color: var(--primary); font-size: 13px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    body.hide-internal .n.is-internal { display: none; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    td.col-act { width: 1%; text-align: right; }
+    .open-count { font-family: var(--sans); font-size: 13px; font-weight: 700; color: #8A4B12; background: #FBEBD9; border-radius: 999px; padding: 3px 10px; margin-left: 8px; vertical-align: middle; }
+
+    .internal { border-left: 4px solid #E7B98A; padding-left: 14px; }
+    .internal h2::after { content: ' · internal'; font-family: var(--sans); font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: #8A4B12; vertical-align: middle; }
+    body.hide-internal .internal { display: none; }
+    body.hide-names .col-name { display: none; }
+
+    .toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 30; background: var(--deep); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .toast.show { opacity: 1; }
+    .loading { text-align: center; color: var(--muted); padding: 60px 20px; }
+    .foot { margin-top: 36px; font-size: 12px; color: var(--muted); }
+
+    .fab { display: none; }
+    #notesSection { scroll-margin-top: 90px; }
+    @media (max-width: 700px) {
+      /* Toolbar scrolls away on phones; a floating + Note button stays in reach. */
+      .toolbar { position: static; }
+      .toolbar .btn { padding: 8px 14px; }
+      #addNoteTop { display: none; }
+      #notesSection { scroll-margin-top: 12px; }
+      .fab { display: block; position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 10;
+        min-height: 52px; padding: 0 22px; border-radius: 999px; border: none; background: var(--deep); color: #fff;
+        font-size: 16px; font-weight: 800; box-shadow: 0 10px 24px rgba(23,69,63,.28); cursor: pointer; }
+      .wrap { padding-bottom: 96px; }
+      h1 { font-size: 28px; }
+      .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bar-row { grid-template-columns: 112px 1fr 30px; font-size: 13px; }
+      /* Table becomes stacked cards on phones. */
+      table, thead, tbody, tr, td { display: block; }
+      thead { display: none; }
+      table { border: none; background: none; }
+      tr { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+      td { border: none; padding: 2px 0; }
+      td.col-act { text-align: left; padding-top: 8px; }
+      td[data-l]::before { content: attr(data-l) ': '; color: var(--muted); font-size: 12px; font-weight: 700; }
+    }
+    @media print {
+      body { background: #fff; font-size: 12px; }
+      .toolbar, .toast, .fab, .composer, .n-actions, .note-btn, .col-act, .open-count { display: none !important; }
+      .top { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .tile, .card, table, tr { break-inside: avoid; }
+      section { margin-top: 18px; }
+    }
+  </style>
+</head>
+<body class="hide-names">
+  <header class="top">
+    <div class="wrap">
+      <div class="label">Internal recap · Storm King team only</div>
+      <h1 id="title">Loading…</h1>
+      <div class="meta" id="meta"></div>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="wrap">
+      <label class="switch"><input type="checkbox" id="optNames"> Include names</label>
+      <label class="switch"><input type="checkbox" id="optInternal" checked> Internal details</label>
+      <button type="button" class="btn" id="goSponsor">Sponsor version</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" id="addNoteTop">+ Note</button>
+      <button type="button" class="btn" id="copyText">Copy as text</button>
+      <button type="button" class="btn" id="copyTable">Copy table</button>
+      <button type="button" class="btn primary" id="printBtn">Print / PDF</button>
+    </div>
+  </div>
+
+  <!-- CV78: event-day bar, shown only on the day of the event -->
+  <div class="dayBar" id="dayBar" hidden>
+    <div class="wrap">
+      <div class="day-count"><b id="dayIn">–</b><span id="dayOf">checked in</span></div>
+      <button type="button" class="btn" id="dayDoor">Door check-in</button>
+      <button type="button" class="btn" id="dayPhoto">+ Photo</button>
+      <input type="file" id="dayPhotoInput" accept="image/*" capture="environment" multiple hidden>
+      <button type="button" class="btn primary" id="dayNote">+ Note</button>
+    </div>
+  </div>
+  <div class="offline" id="offline" role="status" hidden>You're offline. Changes will fail until the connection is back.</div>
+  <main class="wrap" id="main"><div class="loading">Building the recap…</div></main>
+  <button type="button" class="fab" id="addNoteFab" aria-label="Add a note">+ Note</button>
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+var EVENT_ID = '<?!= injectedEventId ?>';
+var R = null;
+
+function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
+function toast(m) { var t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(function() { t.classList.remove('show'); }, 2200); }
+function fmtDate(s) {
+  if (!s) return '';
+  var d = new Date(String(s).substring(0, 10) + 'T12:00:00');
+  return isNaN(d) ? String(s) : d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+function pct(a, b) { return b ? Math.round(100 * a / b) + '%' : '–'; }
+function names() { return document.getElementById('optNames').checked; }
+function internal() { return document.getElementById('optInternal').checked; }
+
+function render() {
+  var e = R.event, c = R.counts;
+  document.title = 'Recap · ' + e.title;
+  document.getElementById('title').textContent = e.title;
+  document.getElementById('meta').innerHTML = esc([fmtDate(e.date), e.time, [e.venue, e.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ')) +
+    (e.sponsors ? '<br>Hosted with <strong>' + esc(e.sponsors) + '</strong>' : '');
+
+  var attended = R.attendanceRecorded ? c.checkedIn : c.approved;
+  var html = '';
+  if (!R.attendanceRecorded) {
+    html += '<div class="banner">Door check-in wasn\'t used for this event, so these numbers are the <strong>approved guest list</strong>, not confirmed attendance.</div>';
+  }
+  html += '<div class="tiles">' +
+    '<div class="tile"><b>' + attended + '</b><span>' + (R.attendanceRecorded ? 'Attended' : 'Approved') + '</span>' + (e.target ? '<small>Target ' + e.target + ' · ' + pct(attended, e.target) + '</small>' : '') + '</div>' +
+    '<div class="tile"><b>' + R.attendees.length + '</b><span>Brand-side leaders</span><small>Full-time at a brand</small></div>' +
+    '<div class="tile"><b>' + R.brands.length + '</b><span>Brands in the room</span></div>' +
+    (R.attendanceRecorded
+      ? '<div class="tile"><b>' + pct(c.checkedIn, c.approved) + '</b><span>Show rate</span><small>' + c.checkedIn + ' of ' + c.approved + ' approved</small></div>'
+      : '<div class="tile"><b>' + c.requested + '</b><span>Requests</span><small>' + c.approved + ' approved</small></div>') +
+  '</div>';
+
+  var maxTier = Math.max.apply(null, R.seniority.map(function(s) { return s.count; }).concat([1]));
+  html += checklistHTML();
+  html += '<section><h2>Seniority of brand-side guests</h2><div class="card bars">' +
+    R.seniority.map(function(s) {
+      return '<div class="bar-row"><span>' + esc(s.label) + '</span><div class="bar"><i style="width:' + Math.round(100 * s.count / maxTier) + '%"></i></div><b>' + s.count + '</b></div>';
+    }).join('') + '</div></section>';
+
+  html += '<section><h2>Brands in the room</h2>' + (R.brands.length
+    ? '<div class="pills">' + R.brands.map(function(b) { return '<span class="pill">' + esc(b.name) + (b.people > 1 ? '<em>×' + b.people + '</em>' : '') + '</span>'; }).join('') + '</div>'
+    : '<p class="muted">No brand-side guests recorded.</p>') + '</section>';
+
+  html += '<section><h2>' + (R.attendanceRecorded ? 'Who attended' : 'Who was approved') + '</h2>' +
+    '<p class="note">Brand-side guests, most senior first. Turn on "Include names" before sharing only if guests have agreed to it.</p>' +
+    peopleTable(R.attendees, true) + '</section>';
+
+  html += '<section id="assetSection"><h2>Photos &amp; files</h2>' +
+    '<p class="note">Everything here with "Partners can see it" on also shows on every partner follow-up link, with view and download links. Big phone photos are resized to 3,000px on the way up, so uploads stay quick and still print sharp.</p>' +
+    '<div class="uploader"><button type="button" class="btn primary" id="assetPick">+ Add photos or files</button>' +
+    '<input type="file" id="assetInput" multiple accept="image/*,video/*,application/pdf,.ppt,.pptx,.key,.zip" hidden>' +
+    '<input type="url" id="assetUrl" placeholder="Or paste a link (photo gallery, video)"><button type="button" class="btn" id="assetLinkAdd">Add link</button>' +
+    '<span class="progress" id="assetProgress" role="status"></span></div>' +
+    '<div id="assetList"><p class="muted">Loading…</p></div></section>';
+
+  html += '<section class="internal" id="bookSection"><h2>Who came</h2>' +
+    '<p class="note">The Face Book for this event, with only the people marked as attended: photo, name, title, company, email and LinkedIn. Internal only, never printed.</p>' +
+    '<div class="draft-row" style="margin:0 0 12px"><button type="button" class="btn" id="bookCopy">Copy as a table</button><button type="button" class="btn" id="bookEmails">Copy all emails</button>' +
+    '<label class="switch" style="margin-left:4px"><input type="checkbox" id="bookTeam"> Include sponsor and Storm King team</label></div>' +
+    '<div id="bookBody"><p class="muted">Loading…</p></div></section>';
+
+  html += '<section id="notesSection"><h2>Event notes<span class="open-count" id="openCount" hidden></span></h2>' +
+    '<p class="note">Anyone on the team can add notes here, during or after the event. Summary and Highlight notes go in the sponsor version; switch any note in or out.</p>' +
+    '<div class="card composer" id="composer">' +
+      '<div class="types" role="group" aria-label="Note type">' + NOTE_TYPES.map(function(t, i) {
+        return '<button type="button" data-type="' + t + '" aria-pressed="' + (i === 0 ? 'true' : 'false') + '">' + t + '</button>'; }).join('') + '</div>' +
+      '<select class="field" id="noteGuest" aria-label="About a guest (optional)"><option value="">About a guest (optional)</option>' + guestOptions() + '</select>' +
+      '<textarea class="field" id="noteText" rows="4" placeholder="What happened, who said what, what we promised to do…"></textarea>' +
+      '<div class="composer-foot"><label class="switch"><input type="checkbox" id="noteShare" checked> In sponsor recap</label>' +
+        '<button type="button" class="btn primary" id="noteAdd">Add note</button></div>' +
+    '</div><div class="notes-list" id="notesList"></div></section>';
+
+  html += '<section class="internal"><h2>Not counted above</h2>' +
+    '<p class="note">' + (R.hostTeam.length ? R.hostTeam.length + ' from the sponsor or Storm King team. ' : '') +
+      'Agency, consultant and fractional guests use the same rule as the landing page.' +
+      (c.walkIns ? ' ' + c.walkIns + ' walk-in' + (c.walkIns === 1 ? '' : 's') + ' included above.' : '') + '</p>' +
+    (R.others.length ? peopleTable(R.others, false, true) : '<p class="muted">No agency or consultant guests at this one.</p>') + '</section>';
+
+  if (R.attendanceRecorded) {
+    html += '<section class="internal"><h2>Approved but didn\'t come (' + R.noShows.length + ')</h2>' +
+      (R.noShows.length ? peopleTable(R.noShows, false) : '<p class="muted">Everyone approved showed up.</p>') + '</section>';
+  }
+  html += internalToolsHTML();
+  html += '<p class="foot">Storm King Consulting · prepared ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) + '</p>';
+
+  document.getElementById('main').innerHTML = html;
+  wireComposer();
+  renderNotes();
+  wireInternalTools();
+}
+
+// ───────────── CV78: attendance fixes, partner follow-up, CRM export, post-event emails ─────────────
+function allApproved() {
+  return [].concat(R.attendees || [], R.others || [], R.hostTeam || [], R.noShows || [])
+    .filter(function(p) { return p.row; })
+    .sort(function(a, b) { return a.name.localeCompare(b.name); });
+}
+function internalToolsHTML() {
+  var people = allApproved();
+  var h = '<section class="internal" id="fixSection"><h2>Fix attendance</h2>' +
+    '<p class="note">For anyone who came but wasn\'t checked in at the door (or was checked in by mistake). Same as checking in at the door, so the numbers above update.</p>' +
+    '<details class="fix"><summary>Approved guests (' + people.length + ')</summary><ul class="fix-list">' +
+    people.map(function(p) {
+      return '<li><div><strong>' + esc(p.name) + '</strong><small>' + esc([p.title, p.company].filter(Boolean).join(' · ')) + '</small></div>' +
+        '<button type="button" class="came" data-came="' + p.row + '" aria-pressed="' + (p.checked ? 'true' : 'false') + '">' + (p.checked ? '✓ Came' : 'Mark came') + '</button></li>';
+    }).join('') + '</ul></details>' +
+    '<details class="fix" style="margin-top:10px"><summary>Add someone who came but wasn\'t on the list</summary>' +
+    '<div class="form-grid"><input id="adFirst" placeholder="First name" autocomplete="off"><input id="adLast" placeholder="Last name" autocomplete="off">' +
+    '<input id="adTitle" placeholder="Title"><input id="adCompany" placeholder="Company"><input id="adEmail" type="email" placeholder="Email (optional)" style="grid-column:1/-1"></div>' +
+    '<p style="margin:0 0 12px"><button type="button" class="btn primary" id="adSave">Add as attended</button></p></details></section>';
+
+  h += '<section class="internal" id="pfSection"><h2>Sponsor version (external links)</h2>' +
+    '<p class="note">This page is the internal version. Sponsors and partners get the external version: their own link with the numbers, brands, seniority, the highlights switched on for the sponsor recap, the shared photos, and everyone who came with Face Book photos and LinkedIn. Under each guest they rate the conversation High / Medium / Low, say if they want help following up, and add notes. A "yes, help" pings Slack and makes an Asana task. No-shows, internal notes and emails never appear, unless you tick "Include attendee emails" for a partner whose guests agreed.</p>' +
+    '<div class="card"><div class="pf-new"><input type="text" id="pfPartner" list="pfSponsors" placeholder="Partner name, e.g. Opensend"><datalist id="pfSponsors">' +
+    String(R.event.sponsors || '').split(/\s*(?:,|&| and )\s*/).filter(Boolean).map(function(s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist>' +
+    '<label class="switch"><input type="checkbox" id="pfEmails"> Include attendee emails</label>' +
+    '<button type="button" class="btn primary" id="pfMake">Make link</button></div>' +
+    '<ul class="pf-links" id="pfLinks"></ul></div>' +
+    '<div id="pfFeedback" style="margin-top:14px"></div></section>';
+
+  h += '<section class="internal" id="fuSection"><h2>Follow-up requests</h2>' +
+    '<p class="note">Anyone who asks for a follow-up becomes an Asana task for Stan, once: a partner saying they want help, a guest answering "Yes" to the survey\'s introduction question or referring someone, a no-show asking for a sponsor intro from the missed-you email, and any Follow-up or Intro request note you send with "Send to Asana".</p>' +
+    '<div id="fuBody"><p class="muted">Checking the survey…</p></div></section>';
+
+  h += '<section class="internal" id="nmSection"><h2>Not in the network yet</h2>' +
+    '<p class="note">Brand-side guests who came, checked against the member list by email <b>and by name</b> (people often RSVP with a second email) and against the Storm King Exclusion List. The morning after, clear new people are added to the Apollo member list automatically and Sarah gets one task to send them the Exec Network Details; possible matches go into one "check if in network" task per event. This happens on its own the morning after once Apollo is connected, or use the buttons. You can also send any name to Sarah below.</p>' +
+    '<div id="nmBody"><p class="muted">Checking who\'s already a member…</p></div></section>';
+
+  h += '<section class="internal" id="scSection"><h2>Sponsor scorecard</h2>' +
+    '<p class="note">The numbers for renewal conversations. Each sponsor\'s partner page shows its own version. Meetings come from partners ticking "Turned into a meeting?" on their page, and a check-in draft 30 days after asks them.</p>' +
+    '<div id="scBody"><p class="muted">Loading…</p></div></section>';
+
+  h += '<section class="internal" id="liSection"><h2>LinkedIn post</h2>' +
+    '<p class="note">A draft in the style of our recent event posts, made on its own a day after the event once attendance is marked. Guest names are never used. Nothing is posted: copy it into LinkedIn and add the @ tags.</p>' +
+    '<div id="liBody"><p class="muted">Loading…</p></div>' +
+    '<label class="li-opt"><input type="checkbox" id="liBrands"> Mention brands in the room</label>' +
+    '<input type="text" id="liExtra" class="li-extra" placeholder="Anything to add or change? (optional, e.g. shorter, mention the rooftop)">' +
+    '<div class="draft-row"><button type="button" class="btn primary" id="liMake">Write a draft</button><button type="button" class="btn" id="liCopy" hidden>Copy</button></div></section>';
+
+  h += '<section class="internal" id="afterSection"><h2>After the event</h2>' +
+    '<p class="note">The thank-you and sorry-we-missed-you emails, in the wording from Asana. Both are made as Gmail drafts automatically at 8am the morning after the event, and Slack says when they\'re ready. Nothing is ever sent from here: you review and send them. To make them again, or edit first, use the button.</p>' +
+    '<div class="draft-row"><button type="button" class="btn primary" id="draftBtn">Prepare the emails</button>' +
+    '<button type="button" class="btn" id="crmBtn">Copy contacts for CRM</button></div><div id="mailBox"></div></section>';
+  return h;
+}
+function renderPartnerBits() {
+  var links = R.partnerLinks || [];
+  var ul = document.getElementById('pfLinks');
+  if (ul) ul.innerHTML = links.length ? links.map(function(l) {
+    return '<li><b class="' + (l.off ? 'off' : '') + '">' + esc(l.partner) + '</b>' + (l.emails ? '<span class="help-yes">with emails</span>' : '') +
+      '<span class="muted" style="font-size:13px">' + esc(l.by ? 'made by ' + l.by : '') + '</span><span class="spacer"></span>' +
+      (l.off ? '<span class="muted">off</span>' : '<button type="button" class="linkish" data-pf-copy="' + esc(l.url) + '">Copy link</button>' +
+        '<button type="button" class="linkish" data-pf-off="' + esc(l.key) + '">Turn off</button>') + '</li>';
+  }).join('') : '<li class="muted">No partner links yet. Make one above to give a partner their own follow-up page.</li>';
+  var fb = (R.partnerFeedback || []).filter(function(f) { return f.quality || f.needsHelp || f.notes; });
+  var box = document.getElementById('pfFeedback');
+  if (!box) return;
+  if (!fb.length) { box.innerHTML = '<p class="muted">No partner answers yet. They appear here as partners fill in their link.</p>'; return; }
+  fb.sort(function(a, b) { return (b.needsHelp === 'Yes') - (a.needsHelp === 'Yes') || a.guest.localeCompare(b.guest); });
+  box.innerHTML = '<table><thead><tr><th>Guest</th><th>Partner</th><th>Conversation</th><th>Help?</th><th>Notes</th></tr></thead><tbody>' +
+    fb.map(function(f) {
+      return '<tr><td><strong>' + esc(f.guest) + '</strong><br><span class="muted">' + esc(f.company) + '</span></td>' +
+        '<td data-l="Partner">' + esc(f.partner) + '</td><td data-l="Conversation" class="q-' + esc(f.quality) + '">' + esc(f.quality || '–') + '</td>' +
+        '<td data-l="Help?">' + (f.needsHelp === 'Yes' ? '<span class="help-yes">Yes</span>' : esc(f.needsHelp || '–')) + '</td>' +
+        '<td data-l="Notes">' + esc(f.notes || '') + '</td></tr>';
+    }).join('') + '</tbody></table>';
+}
+function rerender(res, msg) {
+  if (!res || !res.success) { toast((res && res.error) || 'Something went wrong'); return; }
+  R = res; BOOK = null; BOOK_ASKED = {}; render(); if (msg) toast(msg);  // CV78: attendance changed, reload Who came
+}
+function wireInternalTools() {
+  renderPartnerBits();
+  var fix = document.getElementById('fixSection');
+  if (!fix) return;
+  fix.addEventListener('click', function(e) {
+    var b = e.target.closest('button[data-came]'); if (!b) return;
+    var on = b.getAttribute('aria-pressed') !== 'true';
+    b.disabled = true; b.textContent = 'Saving…';
+    var open = fix.querySelector('details').open;
+    google.script.run.withSuccessHandler(function(res) { rerender(res, on ? 'Marked as came' : 'Check-in removed'); var d = document.querySelector('#fixSection details'); if (d) d.open = open; })
+      .withFailureHandler(function(err) { toast(err.message); b.disabled = false; })
+      .setRecapAttended(EVENT_ID, +b.getAttribute('data-came'), on);
+  });
+  document.getElementById('adSave').addEventListener('click', function() {
+    var g = { firstName: val('adFirst'), lastName: val('adLast'), title: val('adTitle'), company: val('adCompany'), email: val('adEmail') };
+    if (!g.firstName) { toast('Add at least a first name'); return; }
+    this.disabled = true;
+    google.script.run.withSuccessHandler(function(res) { rerender(res, g.firstName + ' added'); })
+      .withFailureHandler(function(err) { toast(err.message); document.getElementById('adSave').disabled = false; })
+      .addRecapAttendee(EVENT_ID, g);
+  });
+  document.getElementById('pfMake').addEventListener('click', function() {
+    var name = val('pfPartner'); if (!name) { toast('Which partner?'); return; }
+    var withEmails = document.getElementById('pfEmails').checked;
+    if (withEmails && !confirm('This link will show ' + name + ' every attendee\'s email. Only do this if guests agreed to it. Continue?')) return;
+    google.script.run.withSuccessHandler(function(res) {
+      if (!res || !res.success) { toast((res && res.error) || 'Could not make the link'); return; }
+      R.partnerLinks = res.links; renderPartnerBits(); copy(res.url, 'Link for ' + name + ' copied');
+    }).withFailureHandler(function(err) { toast(err.message); }).getPartnerRecapLink(EVENT_ID, name, withEmails);
+  });
+  document.getElementById('pfLinks').addEventListener('click', function(e) {
+    var c = e.target.closest('[data-pf-copy]'); if (c) { copy(c.getAttribute('data-pf-copy'), 'Link copied'); return; }
+    var o = e.target.closest('[data-pf-off]');
+    if (o && confirm('Turn this link off? The partner will no longer be able to open it. Their answers stay.')) {
+      google.script.run.withSuccessHandler(function(res) { if (res && res.success) { R.partnerLinks = res.links; renderPartnerBits(); toast('Link turned off'); } })
+        .turnOffPartnerRecapLink(EVENT_ID, o.getAttribute('data-pf-off'));
+    }
+  });
+  document.getElementById('crmBtn').addEventListener('click', function() {
+    google.script.run.withSuccessHandler(function(res) {
+      if (!res || !res.success) { toast((res && res.error) || 'Could not build the list'); return; }
+      copy(res.tsv, res.count + ' contacts copied, paste into Sheets');
+    }).withFailureHandler(function(err) { toast(err.message); }).getRecapContacts(EVENT_ID);
+  });
+  document.getElementById('draftBtn').addEventListener('click', prepareEmails);
+  wireAssets();
+  loadFollowUps();
+  loadLinkedIn();
+  loadScorecard();
+  loadAsanaSync();
+  loadNewMembers();
+  setupDayBar();
+  loadBook();
+}
+
+// ───────────── CV78: Who came (the Face Book, attended only) ─────────────
+var BOOK = null, BOOK_PHOTOS = {}, BOOK_ASKED = {}, BOOK_BUSY = false;
+function loadBook() {
+  if (BOOK) { renderBook(); return; }
+  google.script.run.withSuccessHandler(function(r) { BOOK = r || { people: [] }; renderBook(); })
+    .withFailureHandler(function() { var b = document.getElementById('bookBody'); if (b) b.innerHTML = '<p class="muted">Couldn\'t load the list.</p>'; })
+    .getAttendeeBook(EVENT_ID);
+}
+function bookPeople() {
+  var team = document.getElementById('bookTeam') && document.getElementById('bookTeam').checked;
+  return ((BOOK && BOOK.people) || []).filter(function(p) { return team || p.group !== 'Sponsor / Storm King'; });
+}
+function initials2(n) { var p = String(n || '').trim().split(/\s+/); return ((p[0] || '')[0] || '').toUpperCase() + (p.length > 1 ? ((p[p.length - 1] || '')[0] || '').toUpperCase() : ''); }
+function renderBook() {
+  var box = document.getElementById('bookBody'); if (!box) return;
+  if (BOOK && BOOK.recorded === false) { box.innerHTML = '<p class="muted">Nobody is marked as attended yet. Use door check-in or Fix attendance below.</p>'; return; }
+  var people = bookPeople();
+  if (!people.length) { box.innerHTML = '<p class="muted">Nobody brand-side or agency is marked as attended yet. Use Fix attendance below.</p>'; return; }
+  box.innerHTML = '<p class="note">' + people.length + ' people</p><div class="book">' + people.map(function(p) {
+    var li = /^https:\/\//i.test(p.linkedin || '') ? p.linkedin : '';
+    return '<div class="bk"><div class="av" id="bkav' + p.row + '">' + (BOOK_PHOTOS[p.row] ? '<img src="' + BOOK_PHOTOS[p.row] + '" alt="">' : esc(initials2(p.name))) + '</div>' +
+      '<div class="bk-main"><b>' + esc(p.name) + '</b><div class="bk-sub">' + esc([p.title, p.company].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="bk-links">' + (p.email ? '<a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : '') + (li ? '<a href="' + esc(li) + '" target="_blank" rel="noopener">LinkedIn</a>' : '') + '</div>' +
+      (p.group !== 'Brand-side' ? '<span class="bk-tag">' + esc(p.group) + '</span>' : '') +
+      (p.bio ? '<details><summary>Bio</summary>' + esc(p.bio) + '</details>' : '') + '</div></div>';
+  }).join('') + '</div>';
+  loadBookPhotos();
+}
+function loadBookPhotos() {
+  if (BOOK_BUSY) return;
+  var need = bookPeople().filter(function(p) { return p.hasPhoto && !BOOK_PHOTOS[p.row] && !BOOK_ASKED[p.row]; }).map(function(p) { return p.row; }).slice(0, 8);
+  if (!need.length) return;
+  need.forEach(function(r) { BOOK_ASKED[r] = 1; });
+  BOOK_BUSY = true;
+  google.script.run.withSuccessHandler(function(r) {
+    BOOK_BUSY = false;
+    if (r && r.photos) Object.keys(r.photos).forEach(function(k) { BOOK_PHOTOS[k] = r.photos[k]; var el = document.getElementById('bkav' + k); if (el) el.innerHTML = '<img src="' + r.photos[k] + '" alt="">'; });
+    loadBookPhotos();
+  }).withFailureHandler(function() { BOOK_BUSY = false; }).getAttendeePhotos(EVENT_ID, need);
+}
+document.addEventListener('change', function(e) { if (e.target && e.target.id === 'bookTeam') renderBook(); });
+document.addEventListener('click', function(e) {
+  if (!e.target || !BOOK) return;
+  if (e.target.id === 'bookCopy') {
+    var rows = [['Name', 'Title', 'Company', 'Email', 'LinkedIn', 'Group']].concat(bookPeople().map(function(p) { return [p.name, p.title, p.company, p.email, p.linkedin, p.group]; }));
+    copy(rows.map(function(r) { return r.map(function(v) { return String(v || '').replace(/[\t\n]/g, ' '); }).join('\t'); }).join('\n'), (rows.length - 1) + ' people copied, paste into Sheets');
+  } else if (e.target.id === 'bookEmails') {
+    var em = bookPeople().map(function(p) { return p.email; }).filter(Boolean);
+    copy(em.join(', '), em.length + ' emails copied');
+  } else if (e.target.id === 'goSponsor') {
+    var sec = document.getElementById('pfSection'); if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+});
+
+// ───────────── CV78: attendees not in the network → Sarah ─────────────
+function loadNewMembers() {
+  google.script.run.withSuccessHandler(renderNewMembers)
+    .withFailureHandler(function() { var b = document.getElementById('nmBody'); if (b) b.innerHTML = '<p class="muted">Couldn\'t check membership.</p>'; })
+    .getNewMemberCandidates(EVENT_ID);
+}
+var NM_LAST = null;
+function renderNewMembers(res) {
+  var box = document.getElementById('nmBody'); if (!box) return;
+  if (!res || !res.success) { box.innerHTML = '<p class="muted">' + esc((res && res.error) || 'Couldn\'t check membership.') + '</p>'; return; }
+  NM_LAST = res;
+  var people = res.people || [];
+  var order = { 'new': 0, possible: 1, unknown: 2, task: 3, excluded: 4, member: 5 };
+  people.sort(function(a, b) { return (order[a.status] || 0) - (order[b.status] || 0) || a.name.localeCompare(b.name); });
+  var label = { 'new': 'Not in the network', possible: 'Possible match', unknown: 'Couldn\'t check', task: 'With Sarah', excluded: 'Exclusion list', member: 'Member', added: 'Added by the Dash' };
+  var nSend = people.filter(function(p) { return p.status === 'new' || p.status === 'possible'; }).length;
+  var members = people.filter(function(p) { return p.status === 'member'; });
+  var warn = (!res.apollo ? '<div class="warn-line">Apollo isn\'t connected, so this only checks the new member survey and Asana. Some of these may already be members. Add APOLLO_API_KEY (Setup → saveApiKeys) to check the real member list by email and name.</div>' : '') +
+    (!res.asana ? '<div class="warn-line">Asana isn\'t connected yet, so tasks can\'t be made.</div>' : '');
+  var row = function(p) {
+    var st = p.status === 'task' ? (p.taskUrl ? '<a class="linkish" href="' + esc(p.taskUrl) + '" target="_blank" rel="noopener">With Sarah ↗</a>' : 'With Sarah')
+      : '<span class="help-yes">' + esc(label[p.status] || p.status) + '</span>';
+    var btns = '';
+    if (res.asana && p.status !== 'task') {
+      if (p.status === 'new') btns = '<button type="button" class="linkish" data-nm="' + esc(p.key) + '" data-kind="add">Send to Sarah to add</button> <button type="button" class="linkish" data-nm="' + esc(p.key) + '" data-kind="check">Ask Sarah to check</button>';
+      else btns = '<button type="button" class="linkish" data-nm="' + esc(p.key) + '" data-kind="check">Ask Sarah to check</button> <button type="button" class="linkish" data-nm="' + esc(p.key) + '" data-kind="add">Send to add</button>';
+    }
+    return '<li><b>' + esc(p.name) + '</b><span>' + esc([p.title, p.company].filter(Boolean).join(' · ')) + '</span>' + st + btns + '<span class="ans">' + esc(p.why) + '</span></li>';
+  };
+  var main = people.filter(function(p) { return p.status !== 'member'; });
+  var html = warn;
+  if (!res.recorded) html += '<p class="muted">Once guests are checked in, the ones who aren\'t members show here. You can still send a name to Sarah below.</p>';
+  else html += (main.length ? '<ul class="fu-list">' + main.map(row).join('') + '</ul>' : '<p class="muted">Everyone brand-side who came is already in the network.</p>') +
+    (nSend > 1 && res.asana ? '<div class="draft-row"><button type="button" class="btn primary" id="nmAll">Send all ' + nSend + ' to Sarah (new to add, possible matches to check)</button></div>' : '') +
+    (members.length ? '<details style="margin-top:8px"><summary class="muted">' + members.length + ' already member' + (members.length === 1 ? '' : 's') + ' (send one anyway)</summary><ul class="fu-list">' + members.map(row).join('') + '</ul></details>' : '');
+  html += '<details class="nm-manual" style="margin-top:12px"' + (res.recorded ? '' : ' open') + '><summary><b>Send a name to Sarah</b> <span class="muted">(someone not on this list)</span></summary>' +
+    '<div class="nm-form" style="display:grid;gap:8px;margin-top:8px;max-width:520px">' +
+    '<input id="nmName" placeholder="Full name (required)" autocomplete="off"><input id="nmEmail" type="email" placeholder="Email" autocomplete="off">' +
+    '<input id="nmTitle" placeholder="Title"><input id="nmCompany" placeholder="Company"><input id="nmLinkedin" placeholder="LinkedIn URL"><textarea id="nmNote" rows="2" placeholder="Note for Sarah (how you met them)"></textarea>' +
+    '<div class="draft-row"><button type="button" class="btn primary" id="nmManualAdd">Send to Sarah to add</button><button type="button" class="btn" id="nmManualCheck">Ask Sarah to check</button></div>' +
+    '<p class="muted" style="margin:0">It\'s checked against the member list and the exclusion list first; someone on the exclusion list isn\'t sent.</p></div></details>';
+  box.innerHTML = html;
+  box.querySelectorAll('.nm-form input, .nm-form textarea').forEach(function(el) { el.style.cssText = 'font:inherit;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;width:100%;box-sizing:border-box'; });
+  box.onclick = function(e) {
+    var m = e.target.closest('#nmManualAdd, #nmManualCheck');
+    if (m) { sendManualName(m.id === 'nmManualCheck' ? 'check' : 'add', m); return; }
+    var b = e.target.closest('[data-nm], #nmAll'); if (!b) return;
+    var key = b.getAttribute('data-nm') || '', kind = b.getAttribute('data-kind') || '';
+    b.disabled = true; var was = b.textContent; b.textContent = 'Sending…';
+    google.script.run.withSuccessHandler(function(r) {
+      if (!r || !r.success) { toast((r && r.error) || 'Not sent'); b.disabled = false; b.textContent = was; return; }
+      toast(r.made + ' task' + (r.made === 1 ? '' : 's') + ' made for Sarah' + (r.errors && r.errors.length ? ', ' + r.errors.length + ' failed' : ''));
+      renderNewMembers({ success: true, recorded: true, apollo: res.apollo, asana: res.asana, people: r.people });
+    }).withFailureHandler(function(err) { toast(err.message); b.disabled = false; b.textContent = was; }).sendNewMembersToSarah(EVENT_ID, key, kind);
+  };
+}
+function sendManualName(kind, btn) {
+  var v = function(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; };
+  var person = { name: v('nmName'), email: v('nmEmail'), title: v('nmTitle'), company: v('nmCompany'), linkedin: v('nmLinkedin'), note: v('nmNote') };
+  if (!person.name) { toast('Add a name'); return; }
+  btn.disabled = true; var was = btn.textContent; btn.textContent = 'Sending…';
+  google.script.run.withSuccessHandler(function(r) {
+    btn.disabled = false; btn.textContent = was;
+    if (!r || !r.success) { toast((r && r.error) || 'Not sent'); return; }
+    toast(r.message || 'Sent to Sarah');
+    ['nmName', 'nmEmail', 'nmTitle', 'nmCompany', 'nmLinkedin', 'nmNote'].forEach(function(id) { var el = document.getElementById(id); if (el) el.value = ''; });
+  }).withFailureHandler(function(err) { btn.disabled = false; btn.textContent = was; toast(err.message); }).sendNameToSarah(EVENT_ID, person, kind);
+}
+
+// ───────────── CV78: post-event checklist ─────────────
+function checklistHTML() {
+  var items = R.checklist || [];
+  if (!items.length) return '';
+  var done = items.filter(function(i) { return i.done; }).length;
+  return '<section class="internal" id="ckSection"><h2>After-the-event checklist</h2>' +
+    '<p class="note">' + done + ' of ' + items.length + ' done. Most items tick themselves as the Dash sees them happen; tap the circle on the others when they\'re done.</p>' +
+    '<div class="card"><div class="ck-progress"><i style="width:' + Math.round(100 * done / items.length) + '%"></i></div><ul class="checklist">' +
+    items.map(function(i) {
+      var tick = i.manual || !i.auto
+        ? '<button type="button" class="tick" data-ck="' + i.key + '" aria-pressed="' + (i.done ? 'true' : 'false') + '" aria-label="' + (i.done ? 'Mark not done: ' : 'Mark done: ') + esc(i.label) + '">' + (i.done ? '✓' : '') + '</button>'
+        : '<span class="tick" aria-hidden="true">✓</span>';
+      return '<li class="' + (i.done ? 'is-done' : '') + '">' + tick + '<div><span class="ck-label">' + esc(i.label) + '</span>' +
+        '<small>' + esc(i.detail ? i.detail + ' · ' + i.how : i.how) + (i.auto ? ' · ticked automatically' : '') + '</small></div></li>';
+    }).join('') + '</ul></div><div id="asanaSync" class="note" style="margin-top:8px">' + asanaSyncLine() + '</div></section>';
+}
+// 11/7: the event's Asana project and the two-way sync (AsanaSync.gs).
+var ASANA_SYNC = null;
+function asanaSyncLine() {
+  var a = ASANA_SYNC;
+  if (!a) return 'Checking the event\'s Asana project…';
+  if (!a.connected) return 'Asana isn\'t connected, so the event\'s Asana project isn\'t kept in step.';
+  var head = a.project ? 'Kept in step with Asana: <a class="linkish" href="' + esc(a.projectUrl) + '" target="_blank" rel="noopener">' + esc(a.projectName || 'event project') + ' ↗</a>' +
+      ((a.completed || []).length ? ' · just completed: ' + esc(a.completed.join(', ')) : '') + ((a.ticked || []).length ? ' · ticked here from Asana: ' + esc(a.ticked.map(function(k) { var i = ((R && R.checklist) || []).filter(function(x) { return x.key === k; })[0]; return i ? i.label : k; }).join(', ')) : '')
+    : 'No Asana project found for this event.';
+  return head + ' <button type="button" class="linkish" id="asanaSet">' + (a.project ? 'Change' : 'Set the project') + '</button>';
+}
+function loadAsanaSync() {
+  google.script.run.withSuccessHandler(function(r) {
+    ASANA_SYNC = r && r.success ? r : { connected: false };
+    var el = document.getElementById('asanaSync'); if (el) el.innerHTML = asanaSyncLine();
+    if (r && (r.ticked || []).length && R && R.checklist) {  // ticked in Asana: show it here too
+      R.checklist.forEach(function(i) { if (r.ticked.indexOf(i.key) !== -1) i.done = true; });
+      var sec = document.getElementById('ckSection'); if (sec) sec.outerHTML = checklistHTML();
+    }
+  }).withFailureHandler(function() {}).getEventAsanaSync(EVENT_ID);
+}
+document.addEventListener('click', function(e) {
+  if (!e.target || e.target.id !== 'asanaSet') return;
+  var v = prompt('Paste the event\'s Asana project link (or type none to stop syncing this event):');
+  if (!v) return;
+  google.script.run.withSuccessHandler(function(r) { if (r && r.success) { ASANA_SYNC = r; var el = document.getElementById('asanaSync'); if (el) el.innerHTML = asanaSyncLine(); toast('Saved'); } else toast((r && r.error) || 'Not saved'); })
+    .withFailureHandler(function(err) { toast(err.message); }).setEventAsanaProject(EVENT_ID, v);
+});
+// CV78 UX: the tick shows straight away; if the save fails it flips back and says so.
+document.addEventListener('click', function(e) {
+  var b = e.target.closest && e.target.closest('button[data-ck]'); if (!b || !R) return;
+  var key = b.getAttribute('data-ck');
+  var on = b.getAttribute('aria-pressed') !== 'true';
+  var item = (R.checklist || []).filter(function(i) { return i.key === key; })[0];
+  if (!item) return;
+  var prev = item.done;
+  var redraw = function() { var sec = document.getElementById('ckSection'); if (sec) sec.outerHTML = checklistHTML(); };
+  item.done = on; redraw();
+  google.script.run.withSuccessHandler(function(r) {
+    if (r && r.success) { R.checklist = r.checklist; redraw(); }
+    else { item.done = prev; redraw(); toast('Couldn\u2019t save that tick: ' + ((r && r.error) || 'not saved') + '. Tap it again to retry.'); }
+  }).withFailureHandler(function(err) { item.done = prev; redraw(); toast('Couldn\u2019t save that tick (' + err.message + '). Tap it again to retry.'); }).setChecklistItem(EVENT_ID, key, on);
+});
+
+// ───────────── CV78: event-day bar and offline banner ─────────────
+function isEventToday() {
+  if (!R || !R.event || !R.event.date) return false;
+  var d = new Date(), pad = function(n) { return (n < 10 ? '0' : '') + n; };
+  return String(R.event.date).substring(0, 10) === d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+function setupDayBar() {
+  var bar = document.getElementById('dayBar');
+  if (!isEventToday()) { bar.hidden = true; return; }
+  bar.hidden = false;
+  var paint = function(s) { if (!s || !s.success) return; document.getElementById('dayIn').textContent = s.checkedIn; document.getElementById('dayOf').textContent = 'of ' + s.approved + ' checked in'; };
+  paint({ success: true, checkedIn: R.counts.checkedIn, approved: R.counts.approved });
+  if (setupDayBar.t) return;
+  setupDayBar.t = setInterval(function() { if (!document.hidden && navigator.onLine !== false) google.script.run.withSuccessHandler(paint).getEventDayStatus(EVENT_ID); }, 60000);
+  document.getElementById('dayNote').onclick = function() { focusComposer(); };
+  document.getElementById('dayPhoto').onclick = function() { document.getElementById('dayPhotoInput').click(); };
+  document.getElementById('dayPhotoInput').onchange = function() { uploadAssets(this.files); this.value = ''; document.getElementById('assetSection').scrollIntoView({ behavior: 'smooth' }); };
+  document.getElementById('dayDoor').onclick = function() {
+    var w = window.open('', '_blank');
+    google.script.run.withSuccessHandler(function(r) { if (r && r.success) { if (w) w.location = r.url; else window.open(r.url, '_blank'); } else { if (w) w.close(); toast((r && r.error) || 'No link'); } })
+      .withFailureHandler(function(err) { if (w) w.close(); toast(err.message); }).getCheckinLink(R.event.row);
+  };
+}
+function watchOnline() {
+  var el = document.getElementById('offline'); if (!el) return;
+  var set = function() { el.hidden = navigator.onLine !== false; };
+  window.addEventListener('online', function() { set(); toast('Back online'); });
+  window.addEventListener('offline', set);
+  set();
+}
+watchOnline();
+
+// ───────────── CV78: post-event emails (drafts only, Asana wording) ─────────────
+var MAIL = null;
+function prepareEmails() {
+  var b = document.getElementById('draftBtn'); b.disabled = true; b.textContent = 'Preparing…';
+  google.script.run.withSuccessHandler(function(res) {
+    b.disabled = false; b.textContent = 'Prepare the emails';
+    var box = document.getElementById('mailBox');
+    if (!res || !res.success) { box.innerHTML = '<div class="warn-line">' + esc((res && res.error) || 'Could not prepare the emails.') + '</div>'; return; }
+    if (!res.attendanceRecorded) { box.innerHTML = '<div class="warn-line">Nobody is checked in for this event, so there\'s no telling who came. Use Fix attendance above first.</div>'; return; }
+    MAIL = res;
+    var who = res.mailboxIsStan ? '' : '<div class="warn-line">Drafts made here land in the Drafts folder of <strong>' + esc(res.mailbox || 'the account the Dash runs as') + '</strong>, not stan@. Use the copy buttons to paste into your own Gmail instead, or create the draft there and move it.</div>';
+    box.innerHTML = who + (res.surveyLink ? '' : '<div class="warn-line">This event has no post-event survey link yet, so the thank-you says [SURVEY LINK]. Paste the survey link in before creating the draft.</div>') +
+      res.emails.map(function(m, i) {
+        return '<div class="mail" data-i="' + i + '"><h3>' + esc(m.label) + ' · ' + m.count + ' guest' + (m.count === 1 ? '' : 's') + ' in BCC</h3>' +
+          '<div class="src">' + esc(m.source) + '</div>' +
+          '<label class="f" for="ms' + i + '">Subject</label><input class="subj" id="ms' + i + '" value="' + esc(m.subject) + '">' +
+          '<label class="f" for="mb' + i + '">Email</label><textarea id="mb' + i + '">' + esc(m.body) + '</textarea>' +
+          '<div class="draft-row">' + (m.count ? '<button type="button" class="btn primary" data-mail="draft">Create Gmail draft</button>' : '<span class="muted">No guests for this one.</span>') +
+          '<button type="button" class="btn" data-mail="copy">Copy subject + email</button>' +
+          (m.count ? '<button type="button" class="btn" data-mail="bcc">Copy BCC list</button>' : '') +
+          '<button type="button" class="linkish" data-mail="tpl">Edit the template</button></div>' +
+          '<div class="tpl" hidden><p class="note" style="margin:0 0 6px">The template every event starts from. {{when}}, {{at_venue}}, {{sponsors}}, {{survey_link}} and {{format}} fill in per event.</p>' +
+          '<input class="subj" data-t="s" value="' + esc(m.template.subject) + '"><textarea data-t="b" style="min-height:200px;margin-top:6px">' + esc(m.template.body) + '</textarea>' +
+          '<div class="draft-row"><button type="button" class="btn primary" data-mail="tplsave">Save as the default</button><button type="button" class="linkish" data-mail="tplreset">Back to the Asana wording</button></div></div></div>';
+      }).join('');
+  }).withFailureHandler(function(err) { b.disabled = false; b.textContent = 'Prepare the emails'; toast(err.message); })
+    .getPostEventEmails(EVENT_ID);
+}
+document.addEventListener('click', function(e) {
+  var b = e.target.closest && e.target.closest('[data-mail]'); if (!b || !MAIL) return;
+  var card = b.closest('.mail'), i = +card.getAttribute('data-i'), m = MAIL.emails[i], act = b.getAttribute('data-mail');
+  var subj = document.getElementById('ms' + i).value, body = document.getElementById('mb' + i).value;
+  if (act === 'copy') copy('Subject: ' + subj + '\n\n' + body, 'Copied');
+  else if (act === 'bcc') google.script.run.withSuccessHandler(function(r) { if (r && r.success) copy(r.bcc, r.count + ' addresses copied for BCC'); else toast((r && r.error) || 'Could not copy'); }).getPostEventBcc(EVENT_ID, m.key);
+  else if (act === 'tpl') { var t = card.querySelector('.tpl'); t.hidden = !t.hidden; }
+  else if (act === 'tplsave') {
+    google.script.run.withSuccessHandler(function(r) { toast(r && r.success ? 'Saved. Later events start from this wording.' : ((r && r.error) || 'Not saved')); if (r && r.success) prepareEmails(); })
+      .savePostEventTemplate(m.key, card.querySelector('[data-t="s"]').value, card.querySelector('[data-t="b"]').value);
+  } else if (act === 'tplreset' && confirm('Go back to the Asana wording for this email?')) {
+    google.script.run.withSuccessHandler(function() { toast('Back to the Asana wording'); prepareEmails(); }).resetPostEventTemplate(m.key);
+  } else if (act === 'draft') {
+    if (/\[SURVEY LINK\]/.test(body) && !confirm('The email still says [SURVEY LINK]. Create the draft anyway?')) return;
+    b.disabled = true; b.textContent = 'Creating…';
+    google.script.run.withSuccessHandler(function(r) {
+      b.disabled = false; b.textContent = 'Create Gmail draft';
+      toast(r && r.success ? 'Draft saved in ' + r.mailbox + '\'s Drafts. Not sent.' : ((r && r.error) || 'Could not create the draft'));
+    }).withFailureHandler(function(err) { b.disabled = false; b.textContent = 'Create Gmail draft'; toast(err.message); })
+      .createPostEventDraft(EVENT_ID, { key: m.key, subject: subj, body: body });
+  }
+});
+
+// ───────────── CV78: follow-up requests → Asana ─────────────
+function loadFollowUps(force) {
+  if (R.followUps && !force) { renderFollowUps(R.followUps); return; }  // CV78: painted from the recap payload
+  google.script.run.withSuccessHandler(function(res) { if (res && res.success) R.followUps = res; renderFollowUps(res); }).withFailureHandler(function() { var b = document.getElementById('fuBody'); if (b) b.innerHTML = '<p class="muted">Couldn\'t read the survey.</p>'; })
+    .getSurveyFollowUps(EVENT_ID);
+}
+function renderFollowUps(res) {
+  var box = document.getElementById('fuBody'); if (!box) return;
+  res = res || {};
+  var items = [];
+  (res.waiting || []).forEach(function(w) { items.push({ who: w.name || 'A guest', what: w.kind === 'intro' ? 'Survey: wants an introduction' : 'Survey: referred someone', ans: w.answer, link: '', note: w.error || 'Not in Asana yet' }); });
+  (res.done || []).forEach(function(d) { items.push({ who: d.name || 'A guest', what: d.kind === 'intro' ? 'Survey: wants an introduction' : 'Survey: referred someone', ans: d.answer, link: d.task }); });
+  (res.intros || []).forEach(function(x) {
+    items.push({ who: x.name + (x.company ? ' · ' + x.company : ''), what: 'Missed it, wants an intro to ' + x.sponsors, ans: x.note, link: x.asanaUrl, note: x.asanaUrl ? '' : 'Not in Asana yet' });
+  });
+  (R.partnerFeedback || []).filter(function(f) { return f.needsHelp === 'Yes'; }).forEach(function(f) {
+    items.push({ who: f.guest + (f.company ? ' · ' + f.company : ''), what: f.partner + ' wants help following up', ans: f.notes, link: f.asanaUrl, note: f.asanaUrl ? '' : 'Not in Asana yet' });
+  });
+  (R.notes || []).filter(function(n) { return (n.type === 'Follow-up' || n.type === 'Intro request') && !n.done; }).forEach(function(n) {
+    items.push({ who: n.guest || 'Team note', what: n.type + ' note', ans: n.text, link: n.asanaUrl, note: n.asanaUrl ? '' : 'Use "Send to Asana" on the note' });
+  });
+  var head = res.connected ? '' : '<div class="warn-line">Asana isn\'t connected yet, so nothing is being sent. Add ASANA_ACCESS_TOKEN in Script Properties (DEPLOY.md, "Asana").</div>';
+  var waiting = (res.waiting || []).length;
+  box.innerHTML = head + (items.length ? '<ul class="fu-list">' + items.map(function(x) {
+      return '<li><b>' + esc(x.who) + '</b><span>' + esc(x.what) + '</span>' + (x.link ? '<a class="linkish" href="' + esc(x.link) + '" target="_blank" rel="noopener">In Asana ↗</a>' : '<span class="help-yes">' + esc(x.note || 'Not in Asana yet') + '</span>') +
+        (x.ans ? '<span class="ans">' + esc(x.ans) + '</span>' : '') + '</li>';
+    }).join('') + '</ul>' : '<p class="muted">No follow-up requests yet. Requests from the post-event survey, partner links and Follow-up notes land here.' + (res.noSurvey ? ' (No post-event survey responses found for this event.)' : '') + '</p>') +
+    (waiting && res.connected ? '<div class="draft-row"><button type="button" class="btn primary" id="fuSend">Send ' + waiting + ' to Asana now</button></div>' : '') +
+    spotIntrosHTML(res);
+  var q = document.getElementById('spotQueueBtn');
+  if (q) q.addEventListener('click', function() {
+    q.disabled = true; q.textContent = 'Checking…';
+    google.script.run.withSuccessHandler(function(r) { toast(r && r.success ? r.added + ' intro' + (r.added === 1 ? '' : 's') + ' added' + (r.held ? ', ' + r.held + ' on hold' : '') : ((r && r.error) || 'Not done')); loadFollowUps(true); })
+      .withFailureHandler(function(err) { toast(err.message); q.disabled = false; }).queueEventIntrosNow(EVENT_ID);
+  });
+  var s = document.getElementById('fuSend');
+  if (s) s.addEventListener('click', function() {
+    s.disabled = true; s.textContent = 'Sending…';
+    google.script.run.withSuccessHandler(function(r) { toast(r && r.success ? r.made + ' Asana task' + (r.made === 1 ? '' : 's') + ' made' : ((r && r.error) || 'Not sent')); loadFollowUps(true); })
+      .withFailureHandler(function(err) { toast(err.message); s.disabled = false; }).sendSurveyFollowUpsNow(EVENT_ID);
+  });
+}
+
+// 11/7: sponsor scorecard (Workflow.gs).
+function loadScorecard() {
+  var box = document.getElementById('scBody'); if (!box) return;
+  google.script.run.withSuccessHandler(function(r) {
+    if (!r || !r.success || !r.overall) { box.innerHTML = '<p class="muted">' + esc((r && r.error) || 'No numbers yet.') + '</p>'; return; }
+    var cards = [r.overall].concat(r.sponsors || []);
+    box.innerHTML = cards.map(function(s, i) {
+      return '<div class="sc-card"><b>' + esc(i ? s.partner : 'Whole event') + '</b><pre class="sc-text">' + esc(s.text.split('\n').slice(1).join('\n')) + '</pre>' +
+        '<button type="button" class="btn" data-sc="' + i + '">Copy</button></div>';
+    }).join('');
+    box.addEventListener('click', function(e) {
+      var b = e.target.closest('[data-sc]'); if (!b) return;
+      var t = cards[+b.getAttribute('data-sc')].text;
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function() { toast('Copied'); }, function() { toast('Copy failed'); });
+    });
+  }).withFailureHandler(function(e) { box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; }).getEventScorecard(EVENT_ID);
+}
+
+// 11/7: LinkedIn post draft (LinkedInPost.gs).
+function renderLinkedIn(r) {
+  var box = document.getElementById('liBody'); if (!box) return;
+  var L = r && r.latest;
+  var warn = !r ? '' : (!r.hasKey ? '<div class="warn-line">Needs CLAUDE_API_KEY in Script Properties to write drafts.</div>' :
+    (!r.hasExamples ? '<div class="warn-line">Using the house style. For drafts that sound like our recent posts, paste 3 to 5 of them into a Google Doc and run setLinkedInExamplesDoc once (DEPLOY.md).</div>' : ''));
+  box.innerHTML = warn + (L ? '<textarea id="liText" class="li-text" rows="10">' + esc(L.draft) + '</textarea><p class="muted" style="margin:4px 0 0">' + esc(L.by || '') + ' · ' + esc(L.at) + (L.brands ? ' · names brands' : '') + '</p>'
+                            : '<p class="muted">No draft yet.</p>');
+  document.getElementById('liMake').textContent = L ? 'Write another' : 'Write a draft';
+  document.getElementById('liCopy').hidden = !L;
+}
+function loadLinkedIn() {
+  if (!document.getElementById('liSection')) return;
+  google.script.run.withSuccessHandler(renderLinkedIn).withFailureHandler(function(e) { document.getElementById('liBody').innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; }).getLinkedInDraft(EVENT_ID);
+  var mk = document.getElementById('liMake');
+  mk.addEventListener('click', function() {
+    mk.disabled = true; var was = mk.textContent; mk.textContent = 'Writing…';
+    google.script.run.withSuccessHandler(function(r) {
+      mk.disabled = false; mk.textContent = was;
+      if (!r || !r.success) { toast((r && r.error) || 'Not written'); return; }
+      google.script.run.withSuccessHandler(renderLinkedIn).getLinkedInDraft(EVENT_ID); toast('Draft ready');
+    }).withFailureHandler(function(e) { mk.disabled = false; mk.textContent = was; toast(e.message); })
+      .generateLinkedInPost(EVENT_ID, { includeBrands: document.getElementById('liBrands').checked, extra: val('liExtra') });
+  });
+  document.getElementById('liCopy').addEventListener('click', function() {
+    var t = document.getElementById('liText'); if (!t) return;
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(function() { toast('Copied'); }, function() { t.select(); document.execCommand('copy'); toast('Copied'); });
+  });
+}
+
+// 11/7: post-event intros handed to Spot (EventIntros.gs).
+function spotIntrosHTML(res) {
+  var q = res.spotIntros || [];
+  var h = '<h3 style="font-family:var(--serif);color:var(--deep);margin:18px 0 4px">Intros to sponsors</h3>' +
+    '<p class="note" style="margin:0 0 8px">Guests who asked to meet a sponsor, from the survey or the missed-you page. ' +
+    (res.spotOn ? 'Spot sends the intro email (partner CC\'d) and logs it within about 2 hours.' : 'Spot pickup isn\'t on yet, so each one becomes a Gmail draft intro (to the guest, CC the sponsor\'s intro contact) plus Stan\'s Asana task. Intro contacts are set in the Dash: Event Setup, Sponsors &amp; intros.') + '</p>';
+  h += q.length ? '<ul class="fu-list">' + q.map(function(x) {
+    return '<li><b>' + esc(x.name) + '</b><span>→ ' + esc(x.partner) + ' · ' + esc(x.source) + '</span><span class="help-yes">' + esc(x.status) + '</span>' + (x.introTo ? '<span>intro to ' + esc(x.introTo) + '</span>' : '') + (x.detail ? '<span class="ans">' + esc(x.detail) + '</span>' : '') + '</li>';
+  }).join('') + '</ul>' : '<p class="muted">No intro requests yet.</p>';
+  return h + '<div class="draft-row"><button type="button" class="btn" id="spotQueueBtn">Check for new intro requests now</button></div>';
+}
+
+// ───────────── CV78: photos & files ─────────────
+var ASSETS = { items: [], folderUrl: '' };
+function wireAssets() {
+  var pick = document.getElementById('assetPick'); if (!pick) return;
+  pick.addEventListener('click', function() { document.getElementById('assetInput').click(); });
+  document.getElementById('assetInput').addEventListener('change', function() { uploadAssets(this.files); this.value = ''; });
+  document.getElementById('assetLinkAdd').addEventListener('click', function() {
+    var u = val('assetUrl'); if (!u) { toast('Paste a link first'); return; }
+    google.script.run.withSuccessHandler(function(r) { if (r && r.success) { ASSETS = r.assets; document.getElementById('assetUrl').value = ''; renderAssets(); toast('Link added'); } else toast((r && r.error) || 'Not added'); })
+      .addEventAssetLink(EVENT_ID, u, '');
+  });
+  document.getElementById('assetList').addEventListener('click', function(e) {
+    var b = e.target.closest('[data-asset]'); if (!b) return;
+    var id = b.getAttribute('data-id'), act = b.getAttribute('data-asset');
+    if (act === 'remove' && !confirm('Remove this from the recap and partner pages? The file goes to Drive\'s trash, where it can be restored for 30 days.')) return;
+    var call = google.script.run.withSuccessHandler(function(r) { if (r && r.success) { ASSETS = r.assets; renderAssets(); } else toast((r && r.error) || 'Not saved'); });
+    if (act === 'remove') call.removeEventAsset(EVENT_ID, id);
+  });
+  document.getElementById('assetList').addEventListener('change', function(e) {
+    var c = e.target; if (c.getAttribute('data-asset') !== 'share') return;
+    google.script.run.withSuccessHandler(function(r) { if (r && r.success) { ASSETS = r.assets; renderAssets(); toast(c.checked ? 'Partners can see it' : 'Internal only'); } })
+      .updateEventAsset(EVENT_ID, c.getAttribute('data-id'), { share: c.checked });
+  });
+  if (R.assets) { ASSETS = R.assets; renderAssets(); }  // CV78: sent with the recap
+  else google.script.run.withSuccessHandler(function(r) { if (r && r.success) { ASSETS = r.assets; renderAssets(); } }).getEventAssets(EVENT_ID);
+}
+function renderAssets() {
+  var box = document.getElementById('assetList'); if (!box) return;
+  var items = ASSETS.items || [];
+  if (!items.length) { box.innerHTML = '<p class="muted">No photos or files yet. Add venue shots, the deck or the guest list PDF so partners have everything in one place.</p>'; return; }
+  box.innerHTML = (ASSETS.folderUrl ? '<p class="note"><a class="linkish" href="' + esc(ASSETS.folderUrl) + '" target="_blank" rel="noopener">Open the Drive folder</a></p>' : '') +
+    '<div class="assets">' + items.map(function(a) {
+      var pic = a.thumb ? '<a href="' + esc(a.view) + '" target="_blank" rel="noopener"><img src="' + esc(a.thumb) + '" alt="' + esc(a.caption || a.name) + '" loading="lazy"></a>'
+        : '<a class="file-card" href="' + esc(a.view) + '" target="_blank" rel="noopener">' + (a.kind === 'link' ? '🔗 ' : '') + esc(a.name) + '</a>';
+      return '<div class="asset' + (a.share ? '' : ' is-private internal') + '">' + pic + '<div class="a-body">' +
+        (a.share ? '' : '<span class="badge">Internal only</span>') +
+        (a.caption ? '<span class="a-cap">' + esc(a.caption) + '</span>' : '') +
+        '<div class="a-tools"><label class="switch" style="min-height:32px;font-size:13px"><input type="checkbox" data-asset="share" data-id="' + esc(a.id) + '"' + (a.share ? ' checked' : '') + '> Partners can see it</label>' +
+        (a.download ? '<a class="linkish" href="' + esc(a.download) + '">Download</a>' : '') +
+        '<button type="button" class="linkish" data-asset="remove" data-id="' + esc(a.id) + '">Remove</button></div></div></div>';
+    }).join('') + '</div>';
+}
+// CV78 speed: big phone photos are resized in the browser to 3,000px on the long
+// edge (JPEG, high quality) before upload. Still sharp enough to print, about a
+// third of the size, so uploads finish on venue Wi-Fi. Small photos, GIFs and
+// anything the browser can't open (some HEIC files) go up as they are.
+function shrinkPhoto(f) {
+  var asIs = function() {
+    return new Promise(function(res, rej) {
+      var rd = new FileReader();
+      rd.onload = function() { res({ b64: String(rd.result).split(',')[1] || '', name: f.name, type: f.type || 'application/octet-stream' }); };
+      rd.onerror = rej; rd.readAsDataURL(f);
+    });
+  };
+  if (!/^image\/(jpeg|png|webp|heic|heif)$/i.test(f.type || '') || f.size < 3 * 1024 * 1024) return asIs();
+  return new Promise(function(res) {
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = function() {
+      try {
+        var max = 3000, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        var data = c.toDataURL('image/jpeg', 0.9);
+        res({ b64: data.split(',')[1], name: f.name.replace(/\.(png|webp|heic|heif)$/i, '') .replace(/\.jpe?g$/i, '') + '.jpg', type: 'image/jpeg' });
+      } catch (e) { URL.revokeObjectURL(url); asIs().then(res); }
+    };
+    img.onerror = function() { URL.revokeObjectURL(url); asIs().then(res); };
+    img.src = url;
+  });
+}
+
+function uploadAssets(fileList) {
+  var files = Array.prototype.slice.call(fileList || []);
+  if (!files.length) return;
+  var prog = document.getElementById('assetProgress'), done = 0, failed = [];
+  var next = function() {
+    if (!files.length) {
+      prog.textContent = failed.length ? done + ' added. Not added: ' + failed.join(', ') : (done === 1 ? '1 added' : done + ' added');
+      return;
+    }
+    var f = files.shift();
+    prog.textContent = 'Uploading ' + (done + failed.length + 1) + ' of ' + (done + failed.length + files.length + 1) + '…';
+    if (f.size > 30 * 1024 * 1024) { failed.push(f.name + ' (over 30 MB)'); next(); return; }
+    shrinkPhoto(f).then(function(p) {
+      google.script.run.withSuccessHandler(function(r) { if (r && r.success) { done++; ASSETS = r.assets; renderAssets(); } else failed.push(f.name); next(); })
+        .withFailureHandler(function() { failed.push(f.name); next(); })
+        .uploadEventAsset(EVENT_ID, p.b64, p.name, p.type, '');
+    }, function() { failed.push(f.name); next(); });
+  };
+  next();
+}
+function val(id) { var el = document.getElementById(id); return el ? el.value.trim() : ''; }
+
+// ───────────── CV77: event notes ─────────────
+var NOTE_TYPES = ['Summary', 'Highlight', 'Follow-up', 'Intro request', 'Feedback', 'Other'];
+var NOTE_TYPE = 'Summary';
+var EDITING = null;
+
+function everyone() { return [].concat(R.attendees, R.noShows || [], R.others || [], R.hostTeam || []); }
+function guestOptions() {
+  var seen = {};
+  return everyone().filter(function(p) { var k = p.name + '|' + p.company; if (!p.name || seen[k]) return false; seen[k] = 1; return true; })
+    .sort(function(a, b) { return a.name.localeCompare(b.name); })
+    .map(function(p) { return '<option value="' + esc(p.name + '|' + p.company) + '">' + esc(p.name + (p.company ? ' · ' + p.company : '')) + '</option>'; }).join('');
+}
+function typeSlug(t) { return String(t).toLowerCase().replace(/[^a-z]+/g, '-'); }
+function setType(t) {
+  NOTE_TYPE = t;
+  Array.prototype.forEach.call(document.querySelectorAll('.types button'), function(b) { b.setAttribute('aria-pressed', b.getAttribute('data-type') === t ? 'true' : 'false'); });
+  document.getElementById('noteShare').checked = (t === 'Summary' || t === 'Highlight');
+}
+function focusComposer(guestKey) {
+  var sel = document.getElementById('noteGuest');
+  if (guestKey !== undefined) sel.value = guestKey;
+  document.getElementById('notesSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(function() { document.getElementById('noteText').focus(); }, 350);
+}
+function wireComposer() {
+  Array.prototype.forEach.call(document.querySelectorAll('.types button'), function(b) {
+    b.addEventListener('click', function() { setType(b.getAttribute('data-type')); });
+  });
+  document.getElementById('noteAdd').addEventListener('click', addNote);
+  document.getElementById('notesList').addEventListener('click', onNoteClick);
+  document.getElementById('notesList').addEventListener('change', onNoteChange);
+  document.getElementById('main').addEventListener('click', function(e) {
+    var b = e.target.closest && e.target.closest('[data-note-guest]');
+    if (b) focusComposer(b.getAttribute('data-note-guest'));
+  });
+}
+function renderNotes() {
+  var list = (R.notes || []).slice().reverse();
+  var open = (R.notes || []).filter(function(n) { return (n.type === 'Follow-up' || n.type === 'Intro request') && !n.done; }).length;
+  var oc = document.getElementById('openCount');
+  oc.hidden = !open; oc.textContent = open + ' open follow-up' + (open === 1 ? '' : 's');
+  document.getElementById('notesList').innerHTML = list.length ? list.map(noteHTML).join('') : '<p class="muted">No notes yet. Use + Note to log a highlight, an intro request or a follow-up.</p>';
+}
+function noteHTML(n) {
+  var follow = n.type === 'Follow-up' || n.type === 'Intro request';
+  var guest = n.guest ? '<span class="n-guest"><span class="col-name">' + esc(n.guest) + (n.company ? ' · ' : '') + '</span>' + esc(n.company) + '</span>' : '';
+  if (EDITING === n.id) {
+    return '<div class="n" data-id="' + esc(n.id) + '"><div class="n-head"><span class="n-type t-' + typeSlug(n.type) + '">' + esc(n.type) + '</span>' + guest + '</div>' +
+      '<textarea class="field" rows="4" id="edit-' + esc(n.id) + '" style="margin-top:10px">' + esc(n.text) + '</textarea>' +
+      '<div class="n-actions"><button type="button" class="btn primary" data-act="save">Save</button><button type="button" class="link" data-act="cancel">Cancel</button></div></div>';
+  }
+  return '<div class="n' + (n.share ? '' : ' is-internal') + (follow && n.done ? ' is-done' : '') + '" data-id="' + esc(n.id) + '">' +
+    '<div class="n-head"><span class="n-type t-' + typeSlug(n.type) + '">' + esc(n.type) + '</span>' + guest + '</div>' +
+    '<p class="n-text">' + esc(n.text) + '</p>' +
+    '<div class="n-meta">' + esc(n.author) + (n.created ? ' · ' + esc(n.created) : '') + (n.share ? '' : ' · internal only') + '</div>' +
+    '<div class="n-actions">' +
+      '<label class="switch"><input type="checkbox" data-act="share"' + (n.share ? ' checked' : '') + '> In sponsor recap</label>' +
+      (follow ? '<label class="switch"><input type="checkbox" data-act="done"' + (n.done ? ' checked' : '') + '> Done</label>' : '') +
+      (follow ? (n.asanaUrl ? '<a class="link" href="' + esc(n.asanaUrl) + '" target="_blank" rel="noopener">In Asana ↗</a>' : '<button type="button" class="link" data-act="asana">Send to Asana</button>') : '') +
+      '<button type="button" class="link" data-act="edit">Edit</button>' +
+      '<button type="button" class="link danger" data-act="delete">Delete</button>' +
+    '</div></div>';
+}
+function noteCall(fnName, args, okMsg) {
+  var run = google.script.run
+    .withSuccessHandler(function(res) {
+      if (res && res.notes) R.notes = res.notes;
+      if (res && res.success) { if (okMsg) toast(okMsg); } else toast((res && res.error) || 'Not saved');
+      EDITING = null; renderNotes();
+      if (R.followUps) renderFollowUps(R.followUps);  // CV78: a note sent to Asana updates Follow-up requests too
+    })
+    .withFailureHandler(function(err) { toast('Not saved: ' + err.message); renderNotes(); });
+  run[fnName].apply(run, args);
+}
+function addNote() {
+  var text = document.getElementById('noteText').value.trim();
+  if (!text) { toast('Write a note first'); document.getElementById('noteText').focus(); return; }
+  var g = document.getElementById('noteGuest').value.split('|');
+  var b = document.getElementById('noteAdd'); b.disabled = true; b.textContent = 'Adding…';
+  google.script.run
+    .withSuccessHandler(function(res) {
+      b.disabled = false; b.textContent = 'Add note';
+      if (res && res.success) {
+        R.notes = res.notes; document.getElementById('noteText').value = ''; document.getElementById('noteGuest').value = '';
+        renderNotes(); toast('Note added');
+      } else toast((res && res.error) || 'Not saved');
+    })
+    .withFailureHandler(function(err) { b.disabled = false; b.textContent = 'Add note'; toast('Not saved: ' + err.message); })
+    .addEventNote(EVENT_ID, { type: NOTE_TYPE, text: text, guest: g[0] || '', company: g[1] || '', share: document.getElementById('noteShare').checked });
+}
+function onNoteClick(e) {
+  var b = e.target.closest && e.target.closest('button[data-act]'); if (!b) return;
+  var id = b.closest('.n').getAttribute('data-id'), act = b.getAttribute('data-act');
+  if (act === 'edit') { EDITING = id; renderNotes(); var t = document.getElementById('edit-' + id); if (t) t.focus(); }
+  else if (act === 'cancel') { EDITING = null; renderNotes(); }
+  else if (act === 'save') noteCall('updateEventNote', [EVENT_ID, id, { text: document.getElementById('edit-' + id).value }], 'Saved');
+  else if (act === 'delete' && confirm('Delete this note?')) noteCall('deleteEventNote', [EVENT_ID, id], 'Deleted');
+  else if (act === 'asana') { b.disabled = true; b.textContent = 'Sending…'; noteCall('sendEventNoteToAsana', [EVENT_ID, id], 'Asana task made for Stan'); }
+}
+function onNoteChange(e) {
+  var c = e.target; if (!c.getAttribute || !c.getAttribute('data-act')) return;
+  var id = c.closest('.n').getAttribute('data-id'), p = {};
+  p[c.getAttribute('data-act')] = c.checked;
+  noteCall('updateEventNote', [EVENT_ID, id, p]);
+}
+
+function peopleTable(list, withSeniority, withReason) {
+  if (!list.length) return '<p class="muted">None.</p>';
+  return '<table><thead><tr><th class="col-name">Name</th><th>Title</th><th>Company</th>' +
+    (withSeniority ? '<th>Level</th>' : '') + (withReason ? '<th>Why</th>' : '') + '<th class="col-act"><span class="sr">Note</span></th></tr></thead><tbody>' +
+    list.map(function(p) {
+      return '<tr><td class="col-name"><strong>' + esc(p.name) + '</strong></td><td data-l="Title">' + esc(p.title || '–') + '</td><td class="co">' + esc(p.company || '–') + '</td>' +
+        (withSeniority ? '<td data-l="Level">' + esc(p.seniority) + '</td>' : '') +
+        (withReason ? '<td data-l="Why" class="muted">' + esc(p.reason) + '</td>' : '') +
+        '<td class="col-act"><button type="button" class="note-btn" data-note-guest="' + esc(p.name + '|' + p.company) + '" aria-label="Add a note about ' + esc(p.name || p.company) + '">+ Note</button></td></tr>';
+    }).join('') + '</tbody></table>';
+}
+
+function asText() {
+  var e = R.event, c = R.counts, attended = R.attendanceRecorded ? c.checkedIn : c.approved;
+  var who = function(p) { return (names() ? p.name + ', ' : '') + [p.title, p.company].filter(Boolean).join(', '); };
+  var lines = [e.title + ' recap', [fmtDate(e.date), [e.venue, e.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '), ''];
+  lines.push((R.attendanceRecorded ? 'Attended: ' : 'Approved: ') + attended + (e.target ? ' (target ' + e.target + ')' : ''));
+  if (R.attendanceRecorded) lines.push('Show rate: ' + pct(c.checkedIn, c.approved));
+  lines.push('Brand-side leaders: ' + R.attendees.length + ' from ' + R.brands.length + ' brands');
+  lines.push('Seniority: ' + R.seniority.filter(function(s) { return s.count; }).map(function(s) { return s.count + ' ' + s.label; }).join(', '));
+  lines.push('', 'Brands in the room: ' + R.brands.map(function(b) { return b.name; }).join(', '));
+  lines.push('', R.attendanceRecorded ? 'Who attended:' : 'Who was approved:');
+  R.attendees.forEach(function(p) { lines.push('- ' + who(p)); });
+  var shown = (R.notes || []).filter(function(n) { return n.share || internal(); });
+  NOTE_TYPES.forEach(function(t) {
+    var ns = shown.filter(function(n) { return n.type === t; });
+    if (!ns.length) return;
+    lines.push('', (t === 'Summary' ? 'Summary' : t + 's') + ':');
+    ns.forEach(function(n) {
+      var about = n.guest || n.company ? ((names() ? n.guest : '') + (names() && n.company ? ', ' : '') + n.company) + ': ' : '';
+      lines.push('- ' + about + n.text + (n.done ? ' (done)' : '') + (n.share ? '' : ' [internal]'));
+    });
+  });
+  if (internal() && R.attendanceRecorded && R.noShows.length) {
+    lines.push('', 'Internal, approved but didn\'t come:');
+    R.noShows.forEach(function(p) { lines.push('- ' + who(p)); });
+  }
+  return lines.join('\n');
+}
+
+function asTable() {
+  var rows = [['Status', 'Name', 'Title', 'Company', 'Level']];
+  var push = function(list, label) { list.forEach(function(p) { rows.push([label, names() ? p.name : '', p.title || '', p.company || '', p.seniority || p.reason || '']); }); };
+  push(R.attendees, R.attendanceRecorded ? 'Attended' : 'Approved');
+  if (internal()) { push(R.others, 'Agency / consultant'); if (R.attendanceRecorded) push(R.noShows, 'No-show'); }
+  return rows.map(function(r) { return r.map(function(v) { return String(v).replace(/[\t\n]/g, ' '); }).join('\t'); }).join('\n');
+}
+
+function copy(text, msg) {
+  var done = function() { toast(msg); };
+  var fallback = function() {
+    var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { toast('Copy blocked by the browser'); }
+    document.body.removeChild(ta);
+  };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+
+
+document.getElementById('optNames').addEventListener('change', function() { document.body.classList.toggle('hide-names', !this.checked); });
+document.getElementById('optInternal').addEventListener('change', function() { document.body.classList.toggle('hide-internal', !this.checked); });
+document.getElementById('copyText').addEventListener('click', function() { if (R) copy(asText(), 'Recap copied'); });
+document.getElementById('copyTable').addEventListener('click', function() { if (R) copy(asTable(), 'Table copied, paste into Sheets or Excel'); });
+document.getElementById('printBtn').addEventListener('click', function() { window.print(); });
+document.getElementById('addNoteTop').addEventListener('click', function() { if (R) focusComposer(); });
+document.getElementById('addNoteFab').addEventListener('click', function() { if (R) focusComposer(); });
+
+google.script.run
+  .withSuccessHandler(function(res) {
+    if (!res || !res.success) { document.getElementById('main').innerHTML = '<div class="loading">' + esc(res && res.error || 'Could not build the recap.') + '</div>'; return; }
+    R = res; render();
+  })
+  .withFailureHandler(function(err) { document.getElementById('main').innerHTML = '<div class="loading">' + esc(err.message) + '</div>'; })
+  .getSponsorRecap(EVENT_ID);
+</script>
+</body>
+</html>
