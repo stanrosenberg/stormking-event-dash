@@ -1381,6 +1381,7 @@ function cardActionItems(ev, past, skip) {
   if (ev.pendingCount && skip !== 'pending') b('openApprovalPanel(' + ev.row + ')', iconHTML('icon-users') + ' Review pending requests');
   if (dashState.staff) b('openGuestTriage(' + ev.row + ')', iconHTML('icon-users') + ' Guest list triage');
   b(ev.archived ? 'unarchiveDashEvent(' + ev.row + ')' : 'archiveDashEvent(' + ev.row + ')', ev.archived ? 'Unarchive event' : 'Archive event');
+  b(ev.hiddenFromDirectory ? 'showDashEventInDirectory(' + ev.row + ')' : 'hideDashEventFromDirectory(' + ev.row + ')', ev.hiddenFromDirectory ? 'Show in public directory' : 'Hide from public directory');
   a(baseUrl + '?view=facebook&event=' + slug, iconHTML('icon-users') + ' Edit guest list (Face Book)');
   if (!past) b('openShareLink(' + ev.row + ')', iconHTML('icon-share') + ' Share guest list (external)');
   if (ev.responseSheetUrl) a(ev.responseSheetUrl, iconHTML('icon-sheet') + ' RSVP responses');
@@ -1417,6 +1418,7 @@ function renderCard(ev, past) {
     sp.length ? 'with ' + sp.join(', ') : '', ev.group ? String(ev.group) : ''].filter(Boolean).join(' · ');
   var badges = '';
   if (!past && ev.publishToWebsite) badges += '<span class="reg-badge web">On website</span>';
+  if (ev.hiddenFromDirectory) badges += '<span class="reg-badge">Hidden from directory</span>';
   if (!past && (ev.registrationStatus === 'waitlist' || ev.registrationStatus === 'closed')) badges += '<span class="reg-badge ' + ev.registrationStatus + '">' + (ev.registrationStatus === 'waitlist' ? 'Waitlist on' : 'Requests closed') + '</span>';
 
   // CV79 (step 3): on the day itself the card switches to event-day mode: check-in,
@@ -5554,6 +5556,26 @@ function unarchiveDashEvent(row) {
     })
     .withFailureHandler(function(err) { showToast(err.message, true); })
     .unarchiveEvent(row);
+}
+
+function hideDashEventFromDirectory(row) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (res && res.success) { showToast('Hidden from public directory'); fetchDashboardData(); }
+      else showToast((res && res.error) || 'Could not hide event', true);
+    })
+    .withFailureHandler(function(err) { showToast(err.message, true); })
+    .setEventHidden(row, true);
+}
+
+function showDashEventInDirectory(row) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (res && res.success) { showToast('Visible in public directory'); fetchDashboardData(); }
+      else showToast((res && res.error) || 'Could not show event', true);
+    })
+    .withFailureHandler(function(err) { showToast(err.message, true); })
+    .setEventHidden(row, false);
 }
 
 var _guestTriage = { row: 0, data: null, q: '', status: '', side: '' };
