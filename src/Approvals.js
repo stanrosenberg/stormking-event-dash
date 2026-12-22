@@ -881,6 +881,9 @@ function findCalendarEvent_(calendarEventId) {
  * @returns {string} lowercased address, or '' when the viewer is anonymous
  */
 function getReviewerEmail_() {
+  if (typeof ADMIN_ACTOR_EMAIL_ !== 'undefined' && ADMIN_ACTOR_EMAIL_) {
+    return String(ADMIN_ACTOR_EMAIL_ || '').trim().toLowerCase();
+  }
   var who = '';
   try { who = Session.getActiveUser().getEmail() || ''; } catch (e) {}
   return String(who || '').trim().toLowerCase();

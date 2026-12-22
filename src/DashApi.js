@@ -40,6 +40,10 @@
 var _DASH_API_OK = false;  // true only inside an API call whose key checked out
 
 function doPost(e) {
+  if (typeof routeAdminPost_ === 'function') {
+    var adminOut = routeAdminPost_(e);
+    if (adminOut) return adminOut;
+  }
   if (typeof routePublicPost_ === 'function') {
     var publicOut = routePublicPost_(e);
     if (publicOut) return publicOut;

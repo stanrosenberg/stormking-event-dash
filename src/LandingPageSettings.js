@@ -38,6 +38,7 @@
  * Dashboard now opens the editor there. Public pages are unaffected.
  */
 function isStaffViewer_() {
+  if (typeof ADMIN_ACTOR_EMAIL_ !== 'undefined' && ADMIN_ACTOR_EMAIL_) return true;  // CV99: HMAC-signed Admin API call
   if (typeof _DASH_API_OK !== 'undefined' && _DASH_API_OK === true) return true;  // CV93: a DashApi.gs call whose key checked out (read-only actions)
   try { var who = getReviewerEmail_(); return !!who && isApprover_(who); } catch (e) { return false; }
 }
