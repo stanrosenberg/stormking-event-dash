@@ -17,6 +17,10 @@ var EVENT_UX_CONTENT_HEADERS_ = [
   'eyebrowBadge',
   'ctaLabel',
   'vibeNote',
+  'perkChips',
+  'timelineStops',
+  'inTheRoom',
+  'galleryImageUrls',
   'Archived'
 ];
 
@@ -369,6 +373,73 @@ function eventIsArchived_(event, content) {
   return false;
 }
 
+function splitUxList_(raw) {
+  return String(raw || '')
+    .split(/[\n,]+/)
+    .map(function (part) { return String(part || '').replace(/\s+/g, ' ').trim(); })
+    .filter(Boolean);
+}
+
+function parsePerkChips_(raw) {
+  var seen = {};
+  var out = [];
+  splitUxList_(raw).forEach(function (item) {
+    var text = item.substring(0, 80);
+    var key = text.toLowerCase();
+    if (!text || seen[key]) return;
+    seen[key] = true;
+    out.push(text);
+  });
+  return out.slice(0, 12);
+}
+
+function parseInTheRoom_(raw) {
+  return parsePerkChips_(raw);
+}
+
+function parseTimelineStops_(raw) {
+  var out = [];
+  String(raw || '').split(/\n+/).forEach(function (line) {
+    var text = String(line || '').trim();
+    if (!text) return;
+    var sep = text.indexOf('|');
+    if (sep < 0) return;
+    var time = text.substring(0, sep).replace(/\s+/g, ' ').trim().substring(0, 40);
+    var label = text.substring(sep + 1).replace(/\s+/g, ' ').trim().substring(0, 80);
+    if (!time || !label) return;
+    out.push({ time: time, label: label });
+  });
+  return out.slice(0, 12);
+}
+
+function isPublicHttpUrl_(value) {
+  return /^https?:\/\/[^\s]+$/i.test(String(value || '').trim());
+}
+
+function parseGalleryImageUrls_(raw) {
+  var seen = {};
+  var out = [];
+  String(raw || '').split(/[\n,]+/).forEach(function (part) {
+    var url = String(part || '').trim();
+    if (!isPublicHttpUrl_(url)) return;
+    var key = url.toLowerCase();
+    if (seen[key]) return;
+    seen[key] = true;
+    out.push(url);
+  });
+  return out.slice(0, 3);
+}
+
+function parseHighlights_(content) {
+  var c = content || {};
+  return {
+    perkChips: parsePerkChips_(c.perkChips),
+    timelineStops: parseTimelineStops_(c.timelineStops),
+    inTheRoom: parseInTheRoom_(c.inTheRoom),
+    galleryImageUrls: parseGalleryImageUrls_(c.galleryImageUrls)
+  };
+}
+
 function hideVenueUntilConfirmed_(event, content) {
   var ev = event || {};
   var c = content || {};
@@ -409,6 +480,10 @@ function uxFieldsFromContent_(content) {
     eyebrowBadge: String(c.eyebrowBadge || '').trim(),
     ctaLabel: String(c.ctaLabel || '').trim(),
     vibeNote: String(c.vibeNote || '').trim(),
+    perkChips: String(c.perkChips || '').trim(),
+    timelineStops: String(c.timelineStops || '').trim(),
+    inTheRoom: String(c.inTheRoom || '').trim(),
+    galleryImageUrls: String(c.galleryImageUrls || '').trim(),
     archived: eventIsArchived_({}, c)
   };
 }
@@ -425,6 +500,10 @@ function mergeUxFieldsIntoContent_(content, fields) {
   if (f.eyebrowBadge !== undefined) next.eyebrowBadge = String(f.eyebrowBadge || '').trim();
   if (f.ctaLabel !== undefined) next.ctaLabel = String(f.ctaLabel || '').trim();
   if (f.vibeNote !== undefined) next.vibeNote = String(f.vibeNote || '').trim();
+  if (f.perkChips !== undefined) next.perkChips = String(f.perkChips || '').trim();
+  if (f.timelineStops !== undefined) next.timelineStops = String(f.timelineStops || '').trim();
+  if (f.inTheRoom !== undefined) next.inTheRoom = String(f.inTheRoom || '').trim();
+  if (f.galleryImageUrls !== undefined) next.galleryImageUrls = parseGalleryImageUrls_(f.galleryImageUrls).join('\n');
   if (f.archived !== undefined) next.Archived = truthyUxFlag_(f.archived) ? 'Yes' : '';
   return next;
 }
@@ -464,6 +543,10 @@ function eventContentUxColumnValues_(content) {
     eyebrowBadge: c.eyebrowBadge,
     ctaLabel: c.ctaLabel,
     vibeNote: c.vibeNote,
+    perkChips: c.perkChips,
+    timelineStops: c.timelineStops,
+    inTheRoom: c.inTheRoom,
+    galleryImageUrls: c.galleryImageUrls,
     Archived: c.archived ? 'Yes' : ''
   };
 }
@@ -906,7 +989,8 @@ function eventUxPublicFields_(event, content) {
     hideVenueUntilConfirmed: hideVenueUntilConfirmed_(ev, c),
     rsvpMode: normalizeRsvpMode_(c.rsvpMode || ev.rsvpMode),
     theme: theme,
-    heroImageUrl: publicHeroImageUrl_(ev, c)
+    heroImageUrl: publicHeroImageUrl_(ev, c),
+    highlights: parseHighlights_(c)
   };
 }
 
@@ -932,6 +1016,12 @@ if (typeof module !== 'undefined' && module.exports) {
     coverFileName_: coverFileName_,
     eventIsPastByDate_: eventIsPastByDate_,
     eventIsArchived_: eventIsArchived_,
+    parsePerkChips_: parsePerkChips_,
+    parseInTheRoom_: parseInTheRoom_,
+    parseTimelineStops_: parseTimelineStops_,
+    parseGalleryImageUrls_: parseGalleryImageUrls_,
+    parseHighlights_: parseHighlights_,
+    isPublicHttpUrl_: isPublicHttpUrl_,
     hideVenueUntilConfirmed_: hideVenueUntilConfirmed_,
     redactPublicVenue_: redactPublicVenue_,
     uxFieldsFromContent_: uxFieldsFromContent_,

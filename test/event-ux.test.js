@@ -227,4 +227,69 @@ assert.strictEqual(preview.title, 'Game on, ShopTalk');
 assert.ok(/Las Vegas/.test(preview.meta));
 assert.strictEqual(preview.image, 'https://example.com/cover.jpg');
 
+// --- Optional highlight fields ---
+assert.deepStrictEqual(ux.parsePerkChips_('Private Poolside Cabana, Craft Cocktails & Bites\nCurated Brand Leaders, Drop-In Between Sessions'), [
+  'Private Poolside Cabana',
+  'Craft Cocktails & Bites',
+  'Curated Brand Leaders',
+  'Drop-In Between Sessions'
+]);
+assert.deepStrictEqual(ux.parsePerkChips_('  ,  \n  '), []);
+assert.deepStrictEqual(ux.parseInTheRoom_('Brand Founders, VPs of Ecommerce, Heads of Retention'), [
+  'Brand Founders',
+  'VPs of Ecommerce',
+  'Heads of Retention'
+]);
+assert.deepStrictEqual(ux.parseTimelineStops_('11:00 AM | Cabana Opens\n1:00 PM | Poolside Bites\n3:00 PM | Sunset Toast\nnot a stop'), [
+  { time: '11:00 AM', label: 'Cabana Opens' },
+  { time: '1:00 PM', label: 'Poolside Bites' },
+  { time: '3:00 PM', label: 'Sunset Toast' }
+]);
+assert.deepStrictEqual(ux.parseTimelineStops_(''), []);
+assert.deepStrictEqual(ux.parseGalleryImageUrls_('https://cdn.example.com/a.jpg\nhttp://cdn.example.com/b.jpg\njavascript:alert(1)\nftp://files.example.com/c.jpg\nnot-a-url'), [
+  'https://cdn.example.com/a.jpg',
+  'http://cdn.example.com/b.jpg'
+]);
+assert.deepStrictEqual(ux.parseGalleryImageUrls_('https://a.example/1.jpg\nhttps://a.example/2.jpg\nhttps://a.example/3.jpg\nhttps://a.example/4.jpg').length, 3);
+assert.strictEqual(ux.isPublicHttpUrl_('https://ok.example/x.png'), true);
+assert.strictEqual(ux.isPublicHttpUrl_('data:image/png;base64,abc'), false);
+
+var highlights = ux.parseHighlights_({
+  perkChips: 'Private Poolside Cabana, Craft Cocktails & Bites',
+  timelineStops: '11:00 AM | Cabana Opens',
+  inTheRoom: 'Brand Founders',
+  galleryImageUrls: 'https://cdn.example.com/cabana.jpg\nmailto:nope@example.com'
+});
+assert.deepStrictEqual(highlights.perkChips, ['Private Poolside Cabana', 'Craft Cocktails & Bites']);
+assert.deepStrictEqual(highlights.timelineStops, [{ time: '11:00 AM', label: 'Cabana Opens' }]);
+assert.deepStrictEqual(highlights.inTheRoom, ['Brand Founders']);
+assert.deepStrictEqual(highlights.galleryImageUrls, ['https://cdn.example.com/cabana.jpg']);
+assert.deepStrictEqual(ux.parseHighlights_({}), {
+  perkChips: [],
+  timelineStops: [],
+  inTheRoom: [],
+  galleryImageUrls: []
+});
+
+global.parseHighlights_ = ux.parseHighlights_;
+var highlightDetail = api.sanitizePublicLanding_({
+  lpStatus: 'published',
+  perkChips: 'Private Poolside Cabana, Craft Cocktails & Bites',
+  timelineStops: '11:00 AM | Cabana Opens\n3:00 PM | Sunset Toast',
+  inTheRoom: 'Brand Founders, Heads of Retention',
+  galleryImageUrls: 'https://cdn.example.com/1.jpg\nhttps://cdn.example.com/2.jpg'
+});
+assert.deepStrictEqual(highlightDetail.highlights.perkChips, ['Private Poolside Cabana', 'Craft Cocktails & Bites']);
+assert.strictEqual(highlightDetail.highlights.timelineStops[1].label, 'Sunset Toast');
+assert.deepStrictEqual(highlightDetail.highlights.inTheRoom, ['Brand Founders', 'Heads of Retention']);
+assert.strictEqual(highlightDetail.highlights.galleryImageUrls.length, 2);
+
+var blankHighlights = api.sanitizePublicLanding_({ lpStatus: 'published' });
+assert.deepStrictEqual(blankHighlights.highlights, {
+  perkChips: [],
+  timelineStops: [],
+  inTheRoom: [],
+  galleryImageUrls: []
+});
+
 console.log('event-ux tests passed');

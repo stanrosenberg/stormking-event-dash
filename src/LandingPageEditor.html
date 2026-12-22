@@ -847,6 +847,26 @@
         <label class="lpe-check"><input type="checkbox" id="lpe-hide-venue" onchange="markFieldDirty(this)"> Hide exact venue until confirmed</label>
         <div class="lpe-help">Public pages and the events API show city or area only. The dashboard and confirmation keep the full venue.</div>
       </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-perk-chips">Perk chips</label>
+        <textarea class="lpe-textarea" id="lpe-perk-chips" style="min-height:70px" placeholder="Private Poolside Cabana, Craft Cocktails &amp; Bites, Curated Brand Leaders, Drop-In Between Sessions" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional. Comma- or line-separated short perks. Leave blank to hide.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-timeline">Timeline stops</label>
+        <textarea class="lpe-textarea" id="lpe-timeline" style="min-height:80px" placeholder="11:00 AM | Cabana Opens&#10;1:00 PM | Poolside Bites&#10;3:00 PM | Sunset Toast" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional. One line each: Time | Label.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-in-the-room">In the room</label>
+        <textarea class="lpe-textarea" id="lpe-in-the-room" style="min-height:70px" placeholder="Brand Founders, VPs of Ecommerce, Heads of Retention" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional social-proof pills. Comma- or line-separated.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-gallery-urls">Gallery image URLs</label>
+        <textarea class="lpe-textarea" id="lpe-gallery-urls" style="min-height:70px" placeholder="https://example.com/cabana-1.jpg&#10;https://example.com/cabana-2.jpg" oninput="markFieldDirty(this); scheduleLivePreview()"></textarea>
+        <div class="lpe-help">Optional. Two or three public http(s) image URLs, one per line. Other URLs are ignored.</div>
+      </div>
       <div class="lpe-card-actions">
         <button type="button" class="lpe-btn-primary" onclick="saveDesign()">Save design</button>
       </div>
@@ -2633,6 +2653,10 @@
       setVal('lpe-eyebrow', ux.eyebrowBadge || '');
       setVal('lpe-cta-label', ux.ctaLabel || d.ctaLabel || '');
       setVal('lpe-vibe-note', ux.vibeNote || '');
+      setVal('lpe-perk-chips', ux.perkChips || '');
+      setVal('lpe-timeline', ux.timelineStops || '');
+      setVal('lpe-in-the-room', ux.inTheRoom || '');
+      setVal('lpe-gallery-urls', ux.galleryImageUrls || '');
       var hide = document.getElementById('lpe-hide-venue');
       if (hide && hide.dataset.dirty !== '1') hide.checked = !!ux.hideVenueUntilConfirmed;
       refreshSocialPreview();
@@ -2694,7 +2718,11 @@
         eyebrowBadge: ((document.getElementById('lpe-eyebrow') || {}).value || '').trim(),
         ctaLabel: ((document.getElementById('lpe-cta-label') || {}).value || '').trim(),
         vibeNote: ((document.getElementById('lpe-vibe-note') || {}).value || '').trim(),
-        hideVenueUntilConfirmed: !!(document.getElementById('lpe-hide-venue') || {}).checked
+        hideVenueUntilConfirmed: !!(document.getElementById('lpe-hide-venue') || {}).checked,
+        perkChips: ((document.getElementById('lpe-perk-chips') || {}).value || '').trim(),
+        timelineStops: ((document.getElementById('lpe-timeline') || {}).value || '').trim(),
+        inTheRoom: ((document.getElementById('lpe-in-the-room') || {}).value || '').trim(),
+        galleryImageUrls: ((document.getElementById('lpe-gallery-urls') || {}).value || '').trim()
       };
       google.script.run
         .withSuccessHandler(function(res) {
@@ -2928,7 +2956,27 @@
         '<div class="lp-about">' + esc(about || 'About copy shows here as you type.') + '</div>' +
         sponsorBlocks +
         '<div class="lp-cta" style="background:' + escAttr(accent) + '">' + esc(cta) + '</div>' +
-        '<p class="lp-meta" style="margin-top:8px">' + esc(vibe) + '</p>';
+        '<p class="lp-meta" style="margin-top:8px">' + esc(vibe) + '</p>' +
+        previewHighlightsHtml_();
+    }
+
+    function previewHighlightsHtml_() {
+      var chips = String((document.getElementById('lpe-perk-chips') || {}).value || '').split(/[\n,]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+      var room = String((document.getElementById('lpe-in-the-room') || {}).value || '').split(/[\n,]+/).map(function(s) { return s.trim(); }).filter(Boolean);
+      var stops = String((document.getElementById('lpe-timeline') || {}).value || '').split(/\n+/).map(function(line) {
+        var sep = line.indexOf('|');
+        if (sep < 0) return null;
+        var time = line.substring(0, sep).trim();
+        var label = line.substring(sep + 1).trim();
+        return (time && label) ? { time: time, label: label } : null;
+      }).filter(Boolean);
+      var urls = String((document.getElementById('lpe-gallery-urls') || {}).value || '').split(/[\n,]+/).map(function(s) { return s.trim(); }).filter(function(u) { return /^https?:\/\//i.test(u); }).slice(0, 3);
+      var html = '';
+      if (chips.length) html += '<div class="lp-meta" style="margin-top:10px">' + chips.map(esc).join(' · ') + '</div>';
+      if (stops.length) html += stops.map(function(s) { return '<p class="lp-meta">' + esc(s.time) + ' · ' + esc(s.label) + '</p>'; }).join('');
+      if (room.length) html += '<div class="lp-meta">In the room: ' + room.map(esc).join(' · ') + '</div>';
+      if (urls.length) html += '<div style="display:flex;gap:6px;margin-top:8px">' + urls.map(function(u) { return '<img src="' + escAttr(u) + '" alt="" style="width:72px;height:48px;object-fit:cover;border-radius:8px;background:#fff">'; }).join('') + '</div>';
+      return html;
     }
 
     function scheduleLivePreview() { paintLivePreview(); }

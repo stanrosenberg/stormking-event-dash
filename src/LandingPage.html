@@ -170,6 +170,12 @@
     body[data-theme="cabana-pool-party"] { background: var(--sk-bg); }
     body[data-theme="cabana-pool-party"] .sk-hero { border-top-color: #E8D7B8; }
     body[data-theme="cabana-pool-party"] .sk-card { background: var(--sk-card); box-shadow: 0 10px 28px rgba(11, 45, 72, 0.08); }
+    body[data-theme="cabana-pool-party"] .sk-avatar.is-logo,
+    body[data-theme="flagship-party"] .sk-avatar.is-logo,
+    body[data-theme="editorial-dark"] .sk-avatar.is-logo,
+    body[data-theme="cabana-pool-party"] .sk-sponsor-logo,
+    body[data-theme="flagship-party"] .sk-sponsor-logo,
+    body[data-theme="editorial-dark"] .sk-sponsor-logo { background: #fff; }
     .sk-hero-grid {
       display: grid;
       grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
@@ -230,6 +236,7 @@
     }
     .sk-avatar + .sk-avatar { margin-left: -12px; }
     .sk-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .sk-avatar.is-logo { background: #fff; border-color: #fff; }
     .sk-avatar.is-logo img { object-fit: contain; padding: 6px; }
     .sk-hosts-text { font-size: 15px; line-height: 1.45; color: var(--sk-on-dark); }
     .sk-hosts-text strong { color: #fff; font-weight: 700; }
@@ -347,7 +354,25 @@
       padding: 28px;
       display: flex; flex-direction: column; gap: 12px;
     }
+    .sk-highlights { padding: 28px 0 8px; }
+    .sk-chip-row, .sk-room-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+    .sk-chip, .sk-room-pill {
+      display: inline-flex; align-items: center;
+      background: #fff; color: var(--sk-deep);
+      border: 1px solid var(--sk-line); border-radius: 999px;
+      padding: 7px 12px; font-size: 13px; font-weight: 700;
+    }
+    .sk-timeline { display: grid; gap: 10px; margin: 0 0 18px; }
+    .sk-timeline-stop { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+    .sk-timeline-time { font-size: 13px; font-weight: 800; color: var(--sk-primary); }
+    .sk-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 8px; }
+    .sk-gallery img { width: 100%; height: 140px; object-fit: cover; border-radius: 14px; display: block; background: #fff; }
+    @media (max-width: 720px) {
+      .sk-gallery { grid-template-columns: 1fr; }
+      .sk-gallery img { height: 180px; }
+    }
     .sk-sponsor-logo {
+      background: #fff; border-radius: 12px; padding: 10px 14px;
       display: flex; align-items: center; justify-content: flex-start;
       height: 64px;
     }
@@ -665,6 +690,8 @@
     </div>
   </section>
 
+  <section class="sk-wrap sk-highlights" id="skHighlights" hidden aria-label="Event highlights"></section>
+
   <main class="sk-wrap sk-main" id="skMain">
 
     <!-- Request card (right column on desktop, after About on phones) -->
@@ -970,6 +997,7 @@ function init() {
   }
   applyEventTheme(LP_DATA);
   renderHero();
+  renderHighlights();
   renderAboutEvent();
   renderSponsor();
   renderHostCard();
@@ -980,6 +1008,45 @@ function init() {
   renderShare();
   renderAboutSken();
   initStickyCta();
+}
+
+function highlightList(d) {
+  var h = (d && d.highlights) || {};
+  return {
+    perkChips: h.perkChips || [],
+    timelineStops: h.timelineStops || [],
+    inTheRoom: h.inTheRoom || [],
+    galleryImageUrls: h.galleryImageUrls || []
+  };
+}
+
+function renderHighlights() {
+  var wrap = document.getElementById('skHighlights');
+  if (!wrap) return;
+  var h = highlightList(LP_DATA);
+  var html = '';
+  if (h.perkChips.length) {
+    html += '<div class="sk-chip-row">' + h.perkChips.map(function(chip) {
+      return '<span class="sk-chip">' + escHTML(chip) + '</span>';
+    }).join('') + '</div>';
+  }
+  if (h.timelineStops.length) {
+    html += '<div class="sk-timeline">' + h.timelineStops.map(function(stop) {
+      return '<div class="sk-timeline-stop"><div class="sk-timeline-time">' + escHTML(stop.time) + '</div><div>' + escHTML(stop.label) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  if (h.inTheRoom.length) {
+    html += '<p class="sk-eyebrow">In the room</p><div class="sk-room-row">' + h.inTheRoom.map(function(pill) {
+      return '<span class="sk-room-pill">' + escHTML(pill) + '</span>';
+    }).join('') + '</div>';
+  }
+  if (h.galleryImageUrls.length) {
+    html += '<div class="sk-gallery">' + h.galleryImageUrls.map(function(url) {
+      return '<img src="' + escHTML(url) + '" alt="" loading="lazy" decoding="async">';
+    }).join('') + '</div>';
+  }
+  wrap.innerHTML = html;
+  wrap.hidden = !html;
 }
 
 // ──────── Hero ────────
@@ -1198,6 +1265,7 @@ function renderHero() {
   document.getElementById('lpHero').innerHTML =
     '<div class="sk-wrap sk-hero-grid"><div class="sk-hero-left">' + left + '</div><div>' + right + '</div></div>';
   startCoverSlides();
+  renderHighlights();
 
   var hc = document.getElementById('skHeaderCta');
   if (hc) {

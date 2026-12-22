@@ -6600,6 +6600,9 @@ function getLandingData_(event, variant) {
   payload.rsvpMode = ux.rsvpMode || 'open';
   payload.archived = !!ux.archived || !!event.archived;
   payload.heroImageUrl = ux.heroImageUrl || payload.venueImageUrl || '';
+  payload.highlights = ux.highlights || ((typeof parseHighlights_ === 'function') ? parseHighlights_(content) : {
+    perkChips: [], timelineStops: [], inTheRoom: [], galleryImageUrls: []
+  });
   if (payload.theme && payload.theme.ctaLabel) payload.ctaLabel = payload.theme.ctaLabel;
   if (payload.theme && payload.theme.vibeNote) payload.ctaTension = payload.theme.vibeNote;
   if (payload.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {

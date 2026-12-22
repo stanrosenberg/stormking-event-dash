@@ -289,6 +289,8 @@ function sanitizePublicLanding_(landing) {
   out.ogImage = data.ogImage || '';
   out.ogUrl = data.ogUrl || '';
   if (!out.theme && typeof serializeTheme_ === 'function') out.theme = serializeTheme_(data, data);
+  if (typeof parseHighlights_ === 'function') out.highlights = parseHighlights_(data);
+  else if (!out.highlights) out.highlights = { perkChips: [], timelineStops: [], inTheRoom: [], galleryImageUrls: [] };
   if (typeof eventIsArchived_ === 'function') out.archived = eventIsArchived_(data, data);
   if (out.hideVenueUntilConfirmed && typeof redactPublicVenue_ === 'function') {
     redactPublicVenue_(out, data, data);
