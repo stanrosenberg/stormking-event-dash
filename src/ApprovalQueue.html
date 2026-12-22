@@ -1,0 +1,1134 @@
+<!--
+  ApprovalQueue.html · CODE_VERSION 59 · rev 2
+  RSVP approval queue UI. Included by Dashboard.txt with an include_ scriptlet
+  naming this file, placed immediately before the Delete Event Modal. (The real
+  scriptlet syntax is deliberately not written out here: this file is served
+  RAW through include_(), which does not process scriptlets, so those characters
+  would land verbatim in the page source and read as a phantom bug.)
+
+  Why a separate file rather than inline in Dashboard.txt: Dashboard's render()
+  rebuilds #app's innerHTML wholesale every 60 seconds, so anything injected
+  into the dashboard DOM gets wiped. Everything here lives OUTSIDE #app —
+  a fixed chip, an overlay, and a slide-in panel — so it survives re-renders.
+
+  REV 2 CHANGES
+  - Answers load lazily, one row at a time, on expand. getApprovalQueue now
+    returns answerCount only (free — computed from its single bulk read), so
+    the toggle stays specific without shipping every answer on panel open.
+  - Bulk actions moved from a sticky bar in the body to a fixed bar at the
+    panel's bottom edge. The old bar was position:sticky top:0 inside a scroll
+    container whose header is ALSO sticky top:0, so it slid under the header
+    (z-index 1 vs 2) and became unreachable while scrolling.
+  - Scroll position preserved across a post-decision reload.
+  - Esc no longer closes the panel while the note field has focus.
+  - Every panel lookup is null-guarded, so a misplaced include degrades
+    instead of throwing on every keypress and interval tick.
+  - apqAfterDecision skips the dashboard refresh while an Event Setup card is
+    open, matching Dashboard's own guard — render() collapses open setup cards.
+  - Chip sits above the toast on mobile instead of overlapping it.
+
+  Depends on (all from Approvals.gs):
+    getApprovalQueueSummary()               chip count + summary list
+    getApprovalQueue(eventRow)              one event's queue (no answer text)
+    getRsvpAnswers(eventRow, sheetRow)      one row's answers, on expand
+    setRsvpStatus(row, sheetRow, status, note)
+    bulkSetRsvpStatus(row, sheetRows, status, note)
+    getEventRequiresApproval(eventRow)
+    updateEventRequiresApproval(eventRow, bool)
+    updateEventAutoApprove(eventRow, text)
+    getFaceBookStaleness(eventRow)
+    refreshFaceBookSheet(eventRow)          (lives in Code.gs)
+
+  Depends on (from Dashboard.txt, all guarded with typeof):
+    showToast(msg), fetchDashboardData(), _rsvpConfigOpen
+-->
+<style>
+  /* ── Fixed chip. Only visible when something is actually waiting, so an
+     empty queue adds no chrome to the page. Bottom-LEFT because the toast
+     sits bottom-center and the Apollo panel opens from the right. ── */
+  .apq-chip {
+    position: fixed;
+    left: 24px;
+    bottom: 24px;
+    z-index: 90;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 999px;
+    background: var(--sken-green-deep);
+    color: var(--sken-white);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(36, 77, 72, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .apq-chip.visible { display: flex; }
+  .apq-chip:hover { transform: translateY(-1px); box-shadow: 0 8px 26px rgba(36, 77, 72, 0.45); }
+  .apq-chip-count {
+    background: var(--sken-cream);
+    color: var(--sken-green-deep);
+    border-radius: 999px;
+    padding: 1px 9px;
+    font-size: 12px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Overlay + slide-in panel. Mirrors the Apollo panel idiom so the two
+     feel like siblings; opens from the right, full width on mobile. ── */
+  .apq-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.3);
+    z-index: 399; display: none;
+  }
+  .apq-overlay.open { display: block; }
+  .apq-panel {
+    position: fixed; top: 0; right: -620px; width: 600px; height: 100vh;
+    background: var(--sken-cream); box-shadow: -4px 0 24px rgba(0,0,0,0.2);
+    z-index: 400; transition: right 0.3s ease; overflow-y: auto;
+  }
+  .apq-panel.open { right: 0; }
+  @media (max-width: 768px) {
+    .apq-panel { width: 100%; right: -100%; }
+    .apq-panel.open { right: 0; }
+    /* REV 2: raised above the bottom-center toast (bottom:24px), which the
+       chip overlapped on narrow screens. */
+    .apq-chip { left: 16px; bottom: 76px; }
+  }
+
+  .apq-header {
+    position: sticky; top: 0; background: var(--sken-cream); z-index: 2;
+    padding: 20px 24px 14px; border-bottom: 1px solid #e0d5c4;
+  }
+  .apq-header-top {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  }
+  .apq-header h2 {
+    font-family: var(--sken-font-serif);
+    font-size: 20px; font-weight: 400; color: #1a3d32; margin: 0;
+  }
+  .apq-header-sub { font-size: 12px; color: #64748b; margin-top: 4px; }
+  .apq-close {
+    background: none; border: none; font-size: 22px; color: #94a3b8;
+    cursor: pointer; padding: 0 4px; line-height: 1; font-family: inherit;
+  }
+  .apq-close:hover { color: #1a3d32; }
+  .apq-back {
+    background: none; border: none; padding: 0; margin-bottom: 6px;
+    font-size: 11px; font-weight: 700; color: #2d6a5a; cursor: pointer;
+    font-family: inherit; text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .apq-back:hover { text-decoration: underline; }
+
+  /* Counts strip — the line that makes a decision possible without leaving
+     the panel. Approved is what counts toward target; pending is separate. */
+  .apq-counts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+  .apq-count { font-size: 12px; color: #475569; }
+  .apq-count strong { font-size: 15px; color: #0f172a; font-variant-numeric: tabular-nums; }
+  .apq-count.warn strong { color: #a16207; }
+
+  .apq-body { padding: 16px 24px 40px; }
+  /* Extra bottom padding so the last row isn't hidden behind the action bar. */
+  .apq-body.has-selection { padding-bottom: 104px; }
+
+  /* Select-all + note. Static, NOT sticky — see the rev 2 note above. */
+  .apq-bulk {
+    background: #f0f7f4; border: 1px solid #d1e7df; border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 14px;
+  }
+  .apq-bulk-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .apq-selectall {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 600; color: #1a3d32; cursor: pointer;
+  }
+  .apq-selectall input { width: 15px; height: 15px; accent-color: #2d6a5a; }
+  .apq-selcount { font-size: 12px; color: #64748b; margin-left: auto; }
+  .apq-note {
+    width: 100%; margin-top: 8px; padding: 7px 10px;
+    border: 1px solid #d1e7df; border-radius: 8px;
+    font-size: 12px; font-family: inherit; color: #334155; background: #fff;
+  }
+  .apq-note::placeholder { color: #94a3b8; }
+
+  /* Fixed action bar — appears only with a selection. */
+  .apq-actionbar {
+    position: fixed; bottom: 0; right: 0; width: 600px;
+    z-index: 401; display: none;
+    background: var(--sken-white); border-top: 1px solid #e0d5c4;
+    box-shadow: 0 -4px 16px rgba(0,0,0,0.08);
+    padding: 12px 24px;
+  }
+  .apq-actionbar.visible { display: block; }
+  .apq-actionbar-count { font-size: 12px; font-weight: 700; color: #1a3d32; margin-bottom: 8px; }
+  .apq-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  @media (max-width: 768px) {
+    .apq-actionbar { width: 100%; padding: 12px 16px; }
+  }
+
+  .apq-btn {
+    padding: 7px 12px; border-radius: 8px; border: 1.5px solid #cbd5e1;
+    background: #fff; font-size: 11px; font-weight: 700; cursor: pointer;
+    font-family: inherit; transition: all 0.15s;
+  }
+  .apq-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .apq-btn.approve { border-color: #2d6a5a; color: #2d6a5a; }
+  .apq-btn.approve:hover:not(:disabled) { background: #2d6a5a; color: #fff; }
+  .apq-btn.wait { border-color: #a16207; color: #a16207; }
+  .apq-btn.wait:hover:not(:disabled) { background: #a16207; color: #fff; }
+  .apq-btn.cap { border-color: #64748b; color: #64748b; }
+  .apq-btn.cap:hover:not(:disabled) { background: #64748b; color: #fff; }
+  .apq-btn.decline { border-color: #dc2626; color: #dc2626; }
+  .apq-btn.decline:hover:not(:disabled) { background: #dc2626; color: #fff; }
+
+  /* Guest row */
+  .apq-row {
+    background: #fff; border: 1px solid #e0d5c4; border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 8px;
+  }
+  .apq-row.waitlisted { border-left: 3px solid #eab308; }
+  .apq-row-top { display: flex; align-items: flex-start; gap: 10px; }
+  .apq-row-top input[type="checkbox"] {
+    width: 15px; height: 15px; margin-top: 2px; accent-color: #2d6a5a; flex-shrink: 0;
+  }
+  .apq-row-main { flex: 1; min-width: 0; }
+  .apq-row-name { font-size: 14px; font-weight: 700; color: #0f172a; line-height: 1.3; }
+  .apq-row-meta { font-size: 12px; color: #475569; margin-top: 2px; }
+  .apq-row-email { font-size: 11px; color: #94a3b8; margin-top: 2px; word-break: break-all; }
+  /* CV75 duplicate flags */
+  .apq-dup { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: #FBEBD9; color: #8A4B12; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+  .apq-fb.apq-dup-banner { display: block; font-size: 13px; line-height: 1.5; background: #FBEBD9; border-color: #F2D2AE; color: #8A4B12; overflow-wrap: anywhere; }
+  .apq-dup-banner .apq-dup-pair { margin-top: 4px; }
+  .apq-dup-banner .apq-dup-pair span { opacity: .8; }
+  .apq-dup-banner a { color: #8A4B12; font-weight: 700; }
+  .apq-dup-banner .apq-dup-help { margin-top: 8px; }
+  /* CV76 attendance history + seat fill */
+  .apq-tag.apq-hist.warn { background: #FBEBD9; color: #8A4B12; }
+  .apq-tag.apq-hist.good { background: #E8F1EF; color: #225C53; }
+  .apq-fb.apq-seat-banner { display: block; font-size: 13px; line-height: 1.5; background: #E8F1EF; border-color: #C9DCD6; color: #17453F; }
+  .apq-fb.apq-seat-banner strong { display: inline !important; margin: 0 !important; }
+  .apq-seat-banner .apq-seat-btn { margin-top: 10px; min-height: 40px; padding: 8px 16px; font-size: 13px; }
+  /* CV75 QA: phone-sized decision buttons and tags (were 10px text, ~22px tall). */
+  @media (max-width: 640px) {
+    .apq-row .apq-row-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .apq-row .apq-row-actions .apq-btn { min-height: 40px; padding: 8px 10px; font-size: 13px; }
+    .apq-row .apq-tag { font-size: 11px; }
+    .apq-row .apq-answers-toggle { min-height: 36px; }
+    .apq-panel .apq-back { min-height: 36px; }
+    .apq-panel .apq-close { min-width: 40px; min-height: 40px; }
+  }
+  @media (pointer: coarse) { .apq-note { font-size: 16px; } }
+  .apq-row-tags { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .apq-tag {
+    font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 5px;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .apq-tag.pending { background: #f1f5f9; color: #64748b; }
+  .apq-tag.waitlisted { background: #fef9c3; color: #a16207; }
+  .apq-tag.when { background: none; color: #94a3b8; font-weight: 500; text-transform: none; letter-spacing: 0; padding: 2px 0; }
+  .apq-row-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px; }
+  .apq-row-actions .apq-btn { padding: 5px 10px; font-size: 10px; }
+  .apq-answers-toggle {
+    background: none; border: none; padding: 0; margin-top: 8px;
+    font-size: 11px; font-weight: 600; color: #2d6a5a; cursor: pointer; font-family: inherit;
+  }
+  .apq-answers-toggle:hover { text-decoration: underline; }
+  .apq-answers { display: none; margin-top: 8px; border-top: 1px solid #f1ede6; padding-top: 8px; }
+  .apq-answers.open { display: block; }
+  .apq-answers-loading { font-size: 11px; color: #94a3b8; font-style: italic; }
+  .apq-answer { margin-bottom: 8px; }
+  .apq-answer:last-child { margin-bottom: 0; }
+  .apq-answer-label { font-size: 10px; font-weight: 700; color: #6b5c4a; text-transform: uppercase; letter-spacing: 0.04em; }
+  .apq-answer-value { font-size: 12px; color: #334155; line-height: 1.55; white-space: pre-wrap; }
+
+  /* Summary mode — one line per event with something waiting */
+  .apq-evrow {
+    display: flex; align-items: center; gap: 12px; width: 100%;
+    background: #fff; border: 1px solid #e0d5c4; border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 8px; cursor: pointer;
+    font-family: inherit; text-align: left; transition: all 0.15s;
+  }
+  .apq-evrow:hover { border-color: #2d6a5a; background: #fafcfb; }
+  .apq-evrow-main { flex: 1; min-width: 0; }
+  .apq-evrow-name { font-size: 13px; font-weight: 700; color: #0f172a; }
+  .apq-evrow-meta { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .apq-evrow-badge {
+    background: #1a3d32; color: #fff; border-radius: 999px;
+    padding: 3px 11px; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+
+  .apq-empty { text-align: center; padding: 48px 20px; color: #94a3b8; font-size: 13px; }
+  .apq-loading { text-align: center; padding: 48px 20px; color: #94a3b8; font-size: 13px; }
+
+  /* Face Book staleness. There's deliberately no cutoff date on approvals, so
+     instead of blocking a late approval we surface the drift. */
+  .apq-fb {
+    background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px;
+    padding: 10px 12px; margin-bottom: 14px; font-size: 12px; color: #92400e;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .apq-fb.fresh { background: #f8fafc; border-color: #e2e8f0; color: #64748b; }
+  .apq-fb-btn {
+    margin-left: auto; padding: 5px 12px; border-radius: 8px;
+    border: 1.5px solid #92400e; background: #fff; color: #92400e;
+    font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .apq-fb-btn:hover { background: #92400e; color: #fff; }
+  .apq-fb.fresh .apq-fb-btn { border-color: #94a3b8; color: #64748b; }
+  .apq-fb.fresh .apq-fb-btn:hover { background: #64748b; color: #fff; }
+</style>
+
+<button class="apq-chip" id="apqChip" onclick="openApprovalSummary()" title="RSVPs awaiting review">
+  <span>Approvals</span><span class="apq-chip-count" id="apqChipCount">0</span>
+</button>
+
+<div class="apq-overlay" id="apqOverlay" onclick="closeApprovalPanel()"></div>
+<div class="apq-panel" id="apqPanel">
+  <div id="apqPanelContent"><div class="apq-loading">Loading...</div></div>
+</div>
+<div class="apq-actionbar" id="apqActionBar">
+  <div class="apq-actionbar-count" id="apqActionCount">0 selected</div>
+  <div class="apq-actions">
+    <button class="apq-btn approve" onclick="apqBulk('Approved')">Approve</button>
+    <button class="apq-btn wait" onclick="apqBulk('Waitlisted')">Waitlist</button>
+    <button class="apq-btn cap" onclick="apqBulk('At Capacity')">At Capacity</button>
+    <button class="apq-btn decline" onclick="apqBulk('Declined')">Decline</button>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════
+// RSVP APPROVAL QUEUE (CV59 rev 2)
+// ════════════════════════════════════════════
+
+var _apqEventRow = null;   // null = summary mode
+var _apqData = null;       // last loaded getApprovalQueue payload
+var _apqSelected = {};     // sheetRow -> true
+var _apqAnswers = {};      // "eventRow:sheetRow" -> answers array (lazy cache)
+// CV86 (speed): last summary and last queue per event, shown instantly while a
+// fresh copy loads; decisions update the panel locally instead of reloading it.
+var _apqSumLast = null;
+var _apqQueueCache = {};   // eventRow -> getApprovalQueue payload
+var _apqInFlight = 0;      // decisions still waiting on the server
+var _apqTouched = 0;       // bumps on every local change, so a stale reload can't overwrite it
+var _apqBusy = {};         // sheetRow -> true while its decision is saving
+
+// Self-contained helpers so this file doesn't depend on Dashboard's globals.
+function apqEsc(s) {
+  return s == null ? '' : String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function apqToast(msg) {
+  if (typeof showToast === 'function') showToast(msg);
+}
+// REV 2: every panel element lookup goes through this, so a misplaced include
+// degrades quietly instead of throwing on every keypress and interval tick.
+function apqEl(id) { return document.getElementById(id); }
+function apqPanelIsOpen() {
+  var p = apqEl('apqPanel');
+  return !!(p && p.classList.contains('open'));
+}
+
+// ── Chip ──────────────────────────────────────────────────────────────────
+
+/**
+ * Refresh the fixed chip's count. Hidden entirely at zero, so a clean queue
+ * costs nothing visually. Called on load, every 60s, and after any decision.
+ */
+function refreshApprovalChip() {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (res && res.success) _apqSumLast = res;  // CV86
+      var chip = apqEl('apqChip');
+      var count = apqEl('apqChipCount');
+      if (!chip || !count) return;
+      var n = (res && res.totalPending) || 0;
+      count.textContent = n;
+      if (n > 0) chip.classList.add('visible');
+      else chip.classList.remove('visible');
+    })
+    .withFailureHandler(function(err) {
+      // Non-fatal — the chip stays hidden. The overwhelmingly likely cause is
+      // that Approvals.gs isn't deployed yet, so name that in the console
+      // instead of failing silently and leaving someone guessing.
+      if (window.console && console.warn) {
+        console.warn('Approval queue unavailable (is Approvals.gs deployed?): ' +
+          (err && err.message ? err.message : err));
+      }
+    })
+    .getApprovalQueueSummary();
+}
+
+// ── Open / close ──────────────────────────────────────────────────────────
+
+function apqOpenPanel() {
+  var p = apqEl('apqPanel'), o = apqEl('apqOverlay');
+  if (p) p.classList.add('open');
+  if (o) o.classList.add('open');
+}
+
+function closeApprovalPanel() {
+  var p = apqEl('apqPanel'), o = apqEl('apqOverlay');
+  if (p) p.classList.remove('open');
+  if (o) o.classList.remove('open');
+  _apqEventRow = null;
+  _apqData = null;
+  _apqSelected = {};
+  _apqAnswers = {};
+  apqRenderActionBar();
+  refreshApprovalChip();
+}
+
+/** Summary mode: every upcoming event with something waiting. */
+function openApprovalSummary() {
+  _apqEventRow = null;
+  _apqData = null;
+  _apqSelected = {};
+  apqRenderActionBar();
+  var content = apqEl('apqPanelContent');
+  // CV86: show the last list straight away; the fresh one replaces it in a moment.
+  if (_apqSumLast) { renderApprovalSummary(_apqSumLast); apqFocusPanel(); }
+  else if (content) content.innerHTML = '<div class="apq-loading">Loading the queue...</div>';
+  apqOpenPanel();
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!content) return;
+      if (_apqEventRow) return;  // CV86: they already opened an event
+      if (!res || !res.success) {
+        if (!_apqSumLast) content.innerHTML = '<div class="apq-empty">Could not load the queue.</div>';
+        return;
+      }
+      var first = !_apqSumLast;
+      _apqSumLast = res;
+      renderApprovalSummary(res);
+      if (first) apqFocusPanel();
+    })
+    .withFailureHandler(function(err) {
+      if (content) content.innerHTML = '<div class="apq-empty">Error: ' + apqEsc(err.message) + '</div>';
+    })
+    .getApprovalQueueSummary();
+}
+
+/**
+ * One event's queue.
+ * @param {number} eventRow
+ * @param {number=} keepScroll - scroll offset to restore (used by reloads)
+ */
+function openApprovalPanel(eventRow, keepScroll) {
+  _apqEventRow = eventRow;
+  _apqSelected = {};
+  apqRenderActionBar();
+  var content = apqEl('apqPanelContent');
+  // CV86: a queue seen earlier this session shows at once and refreshes underneath.
+  var cached = _apqQueueCache[eventRow];
+  var touchedAtStart = _apqTouched;
+  if (cached && !keepScroll) {
+    _apqData = cached;
+    renderApprovalQueue(cached);
+    loadApqFaceBookStaleness(eventRow);
+    apqFocusPanel();
+  } else if (content && !keepScroll) content.innerHTML = '<div class="apq-loading">Loading requests...</div>';
+  apqOpenPanel();
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!content) return;
+      if (_apqEventRow !== eventRow) return;  // CV86: moved on to another view
+      // CV86: a decision made while this was loading wins; keep the local copy.
+      if (cached && (_apqInFlight > 0 || _apqTouched !== touchedAtStart)) return;
+      if (res && res.success) _apqQueueCache[eventRow] = res;
+      if (cached && apqSelectedRows().length) return;  // don't redraw under a selection
+      if (!res || !res.success) {
+        content.innerHTML = '<div class="apq-empty">' +
+          apqEsc((res && res.error) || 'Could not load this event.') + '</div>';
+        return;
+      }
+      var panelNow = apqEl('apqPanel');
+      var scrollNow = cached && panelNow ? panelNow.scrollTop : 0;
+      var openNow = cached ? apqOpenAnswerRows() : [];
+      var noteNow = cached ? apqNoteValue() : '';
+      _apqData = res;
+      renderApprovalQueue(res);
+      if (cached) { apqRestoreView(scrollNow, openNow, noteNow); return; }
+      loadApqFaceBookStaleness(eventRow);
+      // REV 2: restore scroll after a post-decision reload so acting on row 7
+      // of 10 doesn't bounce back to the top.
+      if (keepScroll) {
+        var panel = apqEl('apqPanel');
+        if (panel) panel.scrollTop = keepScroll;
+      } else {
+        apqFocusPanel();
+      }
+    })
+    .withFailureHandler(function(err) {
+      if (content) content.innerHTML = '<div class="apq-empty">Error: ' + apqEsc(err.message) + '</div>';
+    })
+    .getApprovalQueue(eventRow);
+}
+
+/** Move focus into the panel so keyboard users aren't left behind it. */
+function apqFocusPanel() {
+  var panel = apqEl('apqPanel');
+  if (!panel) return;
+  var btn = panel.querySelector('.apq-close');
+  if (btn && btn.focus) { try { btn.focus(); } catch (e) {} }
+}
+
+function reloadApprovalPanel() {
+  var panel = apqEl('apqPanel');
+  var scroll = panel ? panel.scrollTop : 0;
+  if (_apqEventRow) openApprovalPanel(_apqEventRow, scroll);
+  else openApprovalSummary();
+}
+
+// ── Summary render ────────────────────────────────────────────────────────
+
+function renderApprovalSummary(res) {
+  var html = '<div class="apq-header"><div class="apq-header-top"><div>' +
+    '<h2>RSVP Approvals</h2>' +
+    '<div class="apq-header-sub">' +
+      (res.totalPending === 1 ? '1 request' : res.totalPending + ' requests') +
+      ' awaiting review' +
+    '</div>' +
+    '</div><button class="apq-close" aria-label="Close" onclick="closeApprovalPanel()">&times;</button>' +
+    '</div></div><div class="apq-body">';
+
+  if (!res.events || !res.events.length) {
+    html += '<div class="apq-empty">Nothing waiting. Every request has been reviewed.</div>';
+  } else {
+    for (var i = 0; i < res.events.length; i++) {
+      var ev = res.events[i];
+      var bits = [];
+      if (ev.pending) bits.push(ev.pending + ' pending');
+      if (ev.waitlisted) bits.push(ev.waitlisted + ' waitlisted');
+      bits.push(ev.attending + '/' + ev.target + ' approved');
+      html += '<button class="apq-evrow" onclick="openApprovalPanel(' + ev.eventRow + ')">' +
+        '<div class="apq-evrow-main">' +
+          '<div class="apq-evrow-name">' + apqEsc((ev.datePrefix ? ev.datePrefix + ' ' : '') + ev.eventName) + '</div>' +
+          '<div class="apq-evrow-meta">' + apqEsc(bits.join(' · ')) + '</div>' +
+        '</div>' +
+        '<span class="apq-evrow-badge">' + (ev.pending || ev.waitlisted) + '</span>' +
+      '</button>';
+    }
+  }
+
+  html += '</div>';
+  var content = apqEl('apqPanelContent');
+  if (content) content.innerHTML = html;
+}
+
+// ── Event queue render ────────────────────────────────────────────────────
+
+function renderApprovalQueue(res) {
+  var c = res.counts || {};
+  var target = res.targetAttendees || res.rsvpGoal || 15;
+  var overTarget = (c.attending || 0) >= target;
+
+  var html = '<div class="apq-header">' +
+    '<button class="apq-back" onclick="openApprovalSummary()">&larr; All events</button>' +
+    '<div class="apq-header-top"><div>' +
+      '<h2>' + apqEsc(res.externalEventName || res.eventName) + '</h2>' +
+      '<div class="apq-header-sub">' + apqEsc(res.eventDate || '') +
+        (res.requiresApproval ? '' : ' · approval is OFF for this event') +
+      '</div>' +
+    '</div><button class="apq-close" aria-label="Close" onclick="closeApprovalPanel()">&times;</button></div>' +
+    '<div class="apq-counts">' +
+      '<span class="apq-count"><strong>' + (c.attending || 0) + '</strong> / ' + target + ' approved</span>' +
+      '<span class="apq-count' + (c.pending ? ' warn' : '') + '"><strong>' + (c.pending || 0) + '</strong> pending</span>' +
+      (c.waitlisted ? '<span class="apq-count"><strong>' + c.waitlisted + '</strong> waitlisted</span>' : '') +
+      (c.cancelled ? '<span class="apq-count"><strong>' + c.cancelled + '</strong> cancelled</span>' : '') +
+      apqDayCountsHTML(res) +
+    '</div>' +
+  '</div><div class="apq-body" id="apqBody">';
+
+  // Face Book staleness placeholder — filled by loadApqFaceBookStaleness.
+  html += '<div id="apqFaceBook"></div>';
+
+  // CV76: seats open below target with people waiting → one tap to fill.
+  var waitRows = (res.rows || []).filter(function(r) { return String(r.status).toLowerCase() === 'waitlisted'; });
+  var open = target - (c.attending || 0);
+  if (open > 0 && waitRows.length) {
+    var nxt = waitRows[0];
+    html += '<div class="apq-fb apq-seat-banner"><strong>' + open + ' seat' + (open === 1 ? '' : 's') + ' open</strong> below your target of ' + target +
+      ', with ' + waitRows.length + ' on the waitlist. Longest waiting: <strong>' + apqEsc(nxt.name || nxt.email) + '</strong>' +
+      (nxt.titleOrg ? ' (' + apqEsc(nxt.titleOrg) + ')' : '') + '.' +
+      '<div><button type="button" class="apq-btn approve apq-seat-btn" onclick="apqApproveNextWaitlisted(' + nxt.row + ')">Approve ' + apqEsc((nxt.name || 'them').split(' ')[0]) + '</button></div></div>';
+  }
+
+  if (overTarget && c.pending) {
+    html += '<div class="apq-fb" style="background:#fef2f2;border-color:#fecaca;color:#991b1b">' +
+      'Approved has reached target with ' + c.pending + ' still pending. Waitlist or At Capacity is probably the call here.' +
+    '</div>';
+  }
+
+  // CV75: pairs already on the guest list twice (neither is waiting for review,
+  // e.g. both auto-approved). Pending/waitlisted ones are flagged on their row.
+  var onList = (res.duplicatePairs || []).filter(function(p) {
+    var w = function(st) { st = String(st || '').toLowerCase(); return st === 'pending' || st === 'waitlisted'; };
+    return !w(p.a.status) && !w(p.b.status);
+  });
+  if (onList.length) {
+    html += '<div class="apq-fb apq-dup-banner"><strong>' + onList.length + ' possible duplicate' + (onList.length === 1 ? '' : 's') + ' already on the guest list</strong>' +
+      onList.map(function(p) {
+        return '<div class="apq-dup-pair">' + apqEsc(p.a.name || p.a.email) + ' <span>(' + apqEsc(p.a.email) + ')</span> and ' +
+          apqEsc(p.b.name || p.b.email) + ' <span>(' + apqEsc(p.b.email) + ')</span>: ' + apqEsc(p.reason) + '</div>';
+      }).join('') +
+      (res.responseSheetUrl ? '<div class="apq-dup-help"><a href="' + apqEsc(res.responseSheetUrl) + '" target="_blank" rel="noopener">Open the response sheet</a> to tidy up the extra row.</div>' : '') +
+    '</div>';
+  }
+
+  if (!res.rows || !res.rows.length) {
+    html += '<div class="apq-empty">Nothing waiting for this event.</div></div>';
+    var contentEmpty = apqEl('apqPanelContent');
+    if (contentEmpty) contentEmpty.innerHTML = html;
+    apqRenderActionBar();
+    return;
+  }
+
+  // Select-all + shared note. Static; the action buttons live in the fixed
+  // bottom bar (see the rev 2 note at the top of this file).
+  html += '<div class="apq-bulk">' +
+    '<div class="apq-bulk-top">' +
+      '<label class="apq-selectall"><input type="checkbox" id="apqSelectAll" onchange="apqToggleAll(this.checked)"> Select all ' + res.rows.length + '</label>' +
+      '<span class="apq-selcount" id="apqSelCount">0 selected</span>' +
+    '</div>' +
+    '<input class="apq-note" id="apqNote" placeholder="Optional internal note (saved with the decision)">' +
+  '</div>';
+
+  for (var i = 0; i < res.rows.length; i++) {
+    html += renderApqRow(res.rows[i]);
+  }
+
+  html += '</div>';
+  var content = apqEl('apqPanelContent');
+  if (content) content.innerHTML = html;
+  apqRenderActionBar();
+}
+
+// CV76: past attendance from door check-in (Attendance.gs). Only events where
+// check-in was used count, so a blank tag means "no history yet", not "never came".
+function apqHistoryTag(h) {
+  if (!h || !h.a) return '';
+  if (h.n > 0) return '<span class="apq-tag apq-hist warn" title="Approved for ' + h.a + ' past event' + (h.a === 1 ? '' : 's') + ' with door check-in">No-show at ' + h.n + ' of ' + h.a + ' event' + (h.a === 1 ? '' : 's') + '</span>';
+  return '<span class="apq-tag apq-hist good">Attended ' + h.s + ' event' + (h.s === 1 ? '' : 's') + '</span>';
+}
+
+// CV76: approve the longest-waiting waitlisted guest (a person still decides).
+function apqApproveNextWaitlisted(row) {
+  if (!confirm('Approve the longest-waiting guest on the waitlist? They get the confirmation email and calendar invite.')) return;
+  apqRow(row, 'Approved');
+}
+
+// CV94: multi-day events show each day's seats.
+function apqDayCountsHTML(res) {
+  var d = res.dayCounts;
+  if (!d || !d.length) return '';
+  return d.map(function(x) {
+    var full = x.capacity && x.approved >= x.capacity;
+    return '<span class="apq-count' + (full ? ' warn' : '') + '"><strong>' + apqEsc(x.label) + ':</strong> ' + x.approved +
+      (x.capacity ? ' / ' + x.capacity : '') + ' approved' + (x.pending ? ', ' + x.pending + ' pending' : '') +
+      (x.waitlisted ? ', ' + x.waitlisted + ' waitlisted' : '') + (full ? ' (full)' : '') + '</span>';
+  }).join('');
+}
+
+function renderApqRow(g) {
+  var isWait = String(g.status).toLowerCase() === 'waitlisted';
+  var n = g.answerCount || 0;
+
+  var html = '<div class="apq-row' + (isWait ? ' waitlisted' : '') + '" id="apq-row-' + g.row + '">' +
+    '<div class="apq-row-top">' +
+      '<input type="checkbox" id="apq-cb-' + g.row + '" onchange="apqToggleRow(' + g.row + ',this.checked)">' +
+      '<div class="apq-row-main">' +
+        '<div class="apq-row-name">' + apqEsc(g.name || '(no name)') + '</div>' +
+        (g.titleOrg ? '<div class="apq-row-meta">' + apqEsc(g.titleOrg) + '</div>' : '') +
+        (g.referredBy ? '<div class="apq-row-meta" style="color:#225C53;font-weight:600">via ' + apqEsc(g.referredBy) + '</div>' : '') +
+        (g.days ? '<div class="apq-row-meta"><strong>Days:</strong> ' + apqEsc(g.days) + '</div>' : '') +
+        (g.email ? '<div class="apq-row-email">' + apqEsc(g.email) + '</div>' : '') +
+        // CV75: likely duplicate (Duplicates.gs). Decline is silent to the guest, so it is the safe way to drop the extra.
+        (g.duplicateOf ? '<div class="apq-dup">Possible duplicate of <strong>' + apqEsc(g.duplicateOf.name || g.duplicateOf.email) + '</strong>' +
+          (g.duplicateOf.email && g.duplicateOf.name ? ' (' + apqEsc(g.duplicateOf.email) + ')' : '') +
+          ', ' + apqEsc(String(g.duplicateOf.status).toLowerCase()) + ': ' + apqEsc(g.duplicateOf.reason) + '.' +
+          ' Decline the extra one; declines send no email.</div>' : '') +
+        '<div class="apq-row-tags">' +
+          '<span class="apq-tag ' + (isWait ? 'waitlisted' : 'pending') + '">' + apqEsc(g.status) + '</span>' +
+          apqHistoryTag(g.history) +
+          (g.submittedAt ? '<span class="apq-tag when">' + apqEsc(g.submittedAt) + '</span>' : '') +
+        '</div>';
+
+  // REV 2: answers are lazy. The count comes free from the server's single
+  // bulk read, so the toggle stays specific without shipping the text of every
+  // answer for every row on panel open.
+  if (n > 0) {
+    html += '<button class="apq-answers-toggle" id="apq-atoggle-' + g.row + '" onclick="apqToggleAnswers(' + g.row + ')">' +
+      'Show ' + n + ' answer' + (n === 1 ? '' : 's') + '</button>' +
+      '<div class="apq-answers" id="apq-answers-' + g.row + '"></div>';
+  }
+
+  html += '<div class="apq-row-actions">' +
+      (isWait ? '' : '<button class="apq-btn wait" onclick="apqRow(' + g.row + ',\'Waitlisted\')">Waitlist</button>') +
+      '<button class="apq-btn approve" onclick="apqRow(' + g.row + ',\'Approved\')">Approve</button>' +
+      '<button class="apq-btn cap" onclick="apqRow(' + g.row + ',\'At Capacity\')">At Capacity</button>' +
+      '<button class="apq-btn decline" onclick="apqRow(' + g.row + ',\'Declined\')">Decline</button>' +
+    '</div>';
+
+  html += '</div></div></div>';
+  return html;
+}
+
+// ── Lazy answers ──────────────────────────────────────────────────────────
+
+/**
+ * Expand or collapse one guest's answers, fetching them on first expand.
+ *
+ * The queue payload deliberately carries no answer text: on an event with 40
+ * submissions that was several seconds of per-row sheet reads and a large
+ * payload for content nobody had asked to see. Cached per (event, row) so
+ * re-expanding is instant; the cache is dropped when the panel closes.
+ */
+function apqToggleAnswers(row) {
+  var box = apqEl('apq-answers-' + row);
+  var toggle = apqEl('apq-atoggle-' + row);
+  if (!box) return;
+
+  // Collapsing — no fetch needed.
+  if (box.classList.contains('open')) {
+    box.classList.remove('open');
+    if (toggle) toggle.textContent = apqAnswerToggleLabel(row);
+    return;
+  }
+
+  box.classList.add('open');
+  if (toggle) toggle.textContent = 'Hide answers';
+
+  var key = _apqEventRow + ':' + row;
+  if (_apqAnswers[key]) {
+    box.innerHTML = apqAnswersHTML(_apqAnswers[key]);
+    return;
+  }
+
+  box.innerHTML = '<div class="apq-answers-loading">Loading answers...</div>';
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!res || !res.success) {
+        box.innerHTML = '<div class="apq-answers-loading">Could not load answers.</div>';
+        return;
+      }
+      _apqAnswers[key] = res.answers || [];
+      box.innerHTML = apqAnswersHTML(_apqAnswers[key]);
+    })
+    .withFailureHandler(function(err) {
+      box.innerHTML = '<div class="apq-answers-loading">Error: ' + apqEsc(err.message) + '</div>';
+    })
+    .getRsvpAnswers(_apqEventRow, row);
+}
+
+/** The collapsed label, rebuilt from the queue payload's answerCount. */
+function apqAnswerToggleLabel(row) {
+  var n = 0;
+  if (_apqData && _apqData.rows) {
+    for (var i = 0; i < _apqData.rows.length; i++) {
+      if (_apqData.rows[i].row === row) { n = _apqData.rows[i].answerCount || 0; break; }
+    }
+  }
+  return 'Show ' + n + ' answer' + (n === 1 ? '' : 's');
+}
+
+function apqAnswersHTML(answers) {
+  if (!answers || !answers.length) {
+    return '<div class="apq-answers-loading">No answers on this submission.</div>';
+  }
+  var html = '';
+  for (var i = 0; i < answers.length; i++) {
+    html += '<div class="apq-answer">' +
+      '<div class="apq-answer-label">' + apqEsc(answers[i].label) + '</div>' +
+      '<div class="apq-answer-value">' + apqEsc(answers[i].value) + '</div>' +
+    '</div>';
+  }
+  return html;
+}
+
+// ── Selection ─────────────────────────────────────────────────────────────
+
+function apqToggleRow(row, checked) {
+  if (checked) _apqSelected[row] = true;
+  else delete _apqSelected[row];
+  apqRenderActionBar();
+}
+
+function apqToggleAll(checked) {
+  _apqSelected = {};
+  if (_apqData && _apqData.rows) {
+    for (var i = 0; i < _apqData.rows.length; i++) {
+      var r = _apqData.rows[i].row;
+      var cb = apqEl('apq-cb-' + r);
+      if (cb) cb.checked = checked;
+      if (checked) _apqSelected[r] = true;
+    }
+  }
+  apqRenderActionBar();
+}
+
+function apqSelectedRows() {
+  return Object.keys(_apqSelected).map(function(k) { return parseInt(k, 10); });
+}
+
+/** Show/hide the fixed bottom bar and keep both selection counters in sync. */
+function apqRenderActionBar() {
+  var n = apqSelectedRows().length;
+  var bar = apqEl('apqActionBar');
+  var body = apqEl('apqBody');
+  var inline = apqEl('apqSelCount');
+  var barCount = apqEl('apqActionCount');
+
+  if (inline) inline.textContent = n + ' selected';
+  if (barCount) barCount.textContent = n + (n === 1 ? ' request selected' : ' requests selected');
+
+  if (bar) {
+    if (n > 0 && apqPanelIsOpen()) bar.classList.add('visible');
+    else bar.classList.remove('visible');
+  }
+  if (body) {
+    if (n > 0) body.classList.add('has-selection');
+    else body.classList.remove('has-selection');
+  }
+}
+
+// ── Decisions ─────────────────────────────────────────────────────────────
+
+function apqNoteValue() {
+  var el = apqEl('apqNote');
+  return el ? el.value.trim() : '';
+}
+
+/**
+ * What the guest gets for each status, surfaced in the confirm dialog so
+ * nobody has to remember. Declined is silent by decision — worth being
+ * explicit about, since it's the one status where the person hears nothing.
+ */
+function apqStatusEffect(status) {
+  switch (status) {
+    case 'Approved':    return 'They are added to the event calendar and get the confirmation email.';
+    case 'Waitlisted':  return 'They get an email saying the table is full and you\'ll reach out if a seat opens.';
+    case 'At Capacity': return 'They get an email saying the room filled up this time.';
+    case 'Declined':    return 'They get no email at all. Silent by decision.';
+    default: return '';
+  }
+}
+
+function apqBulk(status) {
+  var rows = apqSelectedRows();
+  if (!rows.length) return;
+  if (!confirm('Set ' + rows.length + ' request' + (rows.length === 1 ? '' : 's') +
+               ' to ' + status + '?\n\n' + apqStatusEffect(status))) return;
+
+  apqDisableAll(true);
+  apqToast('Applying ' + status + ' to ' + rows.length + '...');
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      apqDisableAll(false);
+      if (!res || !res.success) {
+        apqToast('Error: ' + ((res && res.error) || 'nothing applied'));
+        return;
+      }
+      apqToast(res.applied + ' of ' + res.total + ' set to ' + status);
+      // CV86: update the panel from the result instead of reloading the whole queue.
+      var done = (res.results || []).filter(function(x) { return x.success; }).map(function(x) { return x.row; });
+      apqApplyLocal(done, status);
+      apqAfterDecision();
+    })
+    .withFailureHandler(function(err) {
+      apqDisableAll(false);
+      apqToast('Error: ' + err.message);
+    })
+    .bulkSetRsvpStatus(_apqEventRow, rows, status, apqNoteValue());
+}
+
+function apqRow(row, status) {
+  if (status === 'Declined' || status === 'At Capacity') {
+    if (!confirm('Set this request to ' + status + '?\n\n' + apqStatusEffect(status))) return;
+  }
+
+  // CV86 (speed): only this row waits. The rest of the queue stays usable, so
+  // several guests can be decided back to back without waiting on each one.
+  var setBusy = function(on) {
+    if (on) _apqBusy[row] = true; else delete _apqBusy[row];
+    apqMarkBusy(row, on);
+  };
+  setBusy(true);
+  _apqInFlight++;
+  var evRow = _apqEventRow;
+  google.script.run
+    .withSuccessHandler(function(res) {
+      _apqInFlight--;
+      if (!res || !res.success) {
+        setBusy(false);
+        apqToast('Error: ' + ((res && res.error) || 'unknown'));
+        return;
+      }
+      apqToast(res.guestName + ' \u2192 ' + res.status);
+      if (evRow === _apqEventRow) apqApplyLocal([row], res.status);
+      apqAfterDecision();
+    })
+    .withFailureHandler(function(err) {
+      _apqInFlight--;
+      setBusy(false);
+      apqToast('Error: ' + err.message);
+    })
+    .setRsvpStatus(evRow, row, status, apqNoteValue());
+}
+
+/** CV86: grey out one row (and its buttons) while its decision is saving. */
+function apqMarkBusy(row, on) {
+  var el = apqEl('apq-row-' + row);
+  if (!el) return;
+  el.style.opacity = on ? '0.45' : '';
+  var b = el.querySelectorAll('.apq-btn');
+  for (var i = 0; i < b.length; i++) b[i].disabled = on;
+}
+
+/** CV86: rows whose answers are expanded, so a re-render can reopen them. */
+function apqOpenAnswerRows() {
+  var out = [];
+  var boxes = document.querySelectorAll('.apq-answers.open');
+  for (var i = 0; i < boxes.length; i++) {
+    var m = String(boxes[i].id || '').match(/^apq-answers-(\d+)$/);
+    if (m) out.push(parseInt(m[1], 10));
+  }
+  return out;
+}
+
+/** CV86: put scroll, expanded answers and the note back after a re-render. */
+function apqRestoreView(scroll, openRows, note) {
+  for (var i = 0; i < openRows.length; i++) {
+    var box = apqEl('apq-answers-' + openRows[i]);
+    if (box && !box.classList.contains('open')) apqToggleAnswers(openRows[i]);
+  }
+  var n = apqEl('apqNote');
+  if (n && note) n.value = note;
+  for (var r in _apqSelected) { var cb = apqEl('apq-cb-' + r); if (cb) cb.checked = true; }
+  for (var br in _apqBusy) apqMarkBusy(br, true);
+  apqRenderActionBar();
+  var panel = apqEl('apqPanel');
+  if (panel) panel.scrollTop = scroll || 0;
+}
+
+/**
+ * CV86: apply decisions the server confirmed to the panel's own copy and
+ * redraw it, instead of reloading the queue from the sheet. Approved, At
+ * Capacity and Declined leave the queue; Waitlisted stays, tagged.
+ */
+function apqApplyLocal(rows, status) {
+  if (!_apqData || !rows || !rows.length) return;
+  var key = { 'approved': 'attending', 'pending': 'pending', 'waitlisted': 'waitlisted',
+              'at capacity': 'atCapacity', 'declined': 'declined', 'cancelled': 'cancelled' };
+  var c = _apqData.counts || (_apqData.counts = {});
+  var want = {};
+  for (var i = 0; i < rows.length; i++) want[rows[i]] = true;
+  var newKey = key[String(status).toLowerCase()];
+  var kept = [];
+  var pendGone = 0;
+  for (var j = 0; j < (_apqData.rows || []).length; j++) {
+    var g = _apqData.rows[j];
+    if (!want[g.row]) { kept.push(g); continue; }
+    var oldKey = key[String(g.status).toLowerCase()];
+    if (oldKey === 'pending' && newKey !== 'pending') pendGone++;
+    if (oldKey && c[oldKey]) c[oldKey]--;
+    if (newKey) c[newKey] = (c[newKey] || 0) + 1;
+    if (String(status).toLowerCase() === 'waitlisted') { g.status = 'Waitlisted'; kept.push(g); }
+    delete _apqSelected[g.row];
+  }
+  _apqData.rows = kept;
+  _apqTouched++;
+  if (_apqEventRow) _apqQueueCache[_apqEventRow] = _apqData;
+  var panel = apqEl('apqPanel');
+  var scroll = panel ? panel.scrollTop : 0;
+  var openRows = apqOpenAnswerRows();
+  var note = apqNoteValue();
+  renderApprovalQueue(_apqData);
+  apqRestoreView(scroll, openRows, note);
+  // Keep the chip's number in step without waiting on the server.
+  var cnt = apqEl('apqChipCount'), chip = apqEl('apqChip');
+  if (cnt) {
+    var pendingNow = Math.max(0, (parseInt(cnt.textContent, 10) || 0) - pendGone);
+    cnt.textContent = pendingNow;
+    if (chip) { if (pendingNow > 0) chip.classList.add('visible'); else chip.classList.remove('visible'); }
+  }
+  _apqSumLast = null;  // the cached summary is out of date now
+}
+
+function apqDisableAll(disabled) {
+  var scope = [apqEl('apqPanelContent'), apqEl('apqActionBar')];
+  for (var s = 0; s < scope.length; s++) {
+    if (!scope[s]) continue;
+    var btns = scope[s].querySelectorAll('.apq-btn');
+    for (var i = 0; i < btns.length; i++) btns[i].disabled = disabled;
+  }
+}
+
+/**
+ * After any decision: reload the queue, refresh the chip, and refresh the
+ * dashboard behind the panel so its approved/pending counts move too.
+ *
+ * REV 2: the dashboard refresh is skipped while an Event Setup card is open.
+ * render() rebuilds #app wholesale and collapses open setup cards, so an
+ * unconditional refresh closed the very card the queue was launched from.
+ * Same guard Dashboard uses on its own 60-second interval.
+ */
+function apqAfterDecision() {
+  // CV86: the panel already shows the decision (apqApplyLocal), so it isn't
+  // reloaded from the sheet any more. The summary list refreshes when opened.
+  apqRenderActionBar();
+  if (!_apqInFlight) refreshApprovalChip();
+
+  var setupOpen = false;
+  try {
+    if (typeof _rsvpConfigOpen === 'object' && _rsvpConfigOpen) {
+      setupOpen = Object.keys(_rsvpConfigOpen).some(function(k) { return _rsvpConfigOpen[k]; });
+    }
+  } catch (e) { /* Dashboard not present — treat as not open */ }
+
+  if (!setupOpen && typeof fetchDashboardData === 'function') fetchDashboardData();
+}
+
+// ── Face Book staleness ───────────────────────────────────────────────────
+
+/**
+ * There's no hard approval cutoff by decision, so a late approval can land
+ * after the Face Book was generated. Rather than block it, show the drift and
+ * offer Regenerate.
+ */
+function loadApqFaceBookStaleness(eventRow) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      var el = apqEl('apqFaceBook');
+      if (!el || !res || !res.success || !res.exists) return;
+      var stale = res.stale;
+      el.innerHTML = '<div class="apq-fb' + (stale ? '' : ' fresh') + '">' +
+        '<span>Face Book generated ' + apqEsc(res.lastGenerated || 'unknown') +
+          (stale ? ' \u00b7 ' + res.approvalsSince + ' approval' + (res.approvalsSince === 1 ? '' : 's') + ' since' : ' \u00b7 up to date') +
+        '</span>' +
+        '<button class="apq-fb-btn" onclick="apqRegenerateFaceBook(' + eventRow + ')">Regenerate</button>' +
+      '</div>';
+    })
+    .withFailureHandler(function() { /* non-fatal */ })
+    .getFaceBookStaleness(eventRow);
+}
+
+function apqRegenerateFaceBook(eventRow) {
+  apqToast('Regenerating Face Book...');
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (res && res.success) {
+        apqToast('Face Book regenerated');
+        loadApqFaceBookStaleness(eventRow);
+      } else {
+        apqToast('Error: ' + ((res && res.error) || 'unknown'));
+      }
+    })
+    .withFailureHandler(function(err) { apqToast('Error: ' + err.message); })
+    .refreshFaceBookSheet(eventRow);
+}
+
+// ── Event Setup card ──────────────────────────────────────────────────────
+
+/**
+ * Returns the "Approvals" setup card for Dashboard's renderRsvpConfig.
+ * The card renders its own controls but loads their current values async
+ * (via apqLoadSetupCard) so this stays a pure string function and doesn't
+ * need the event projection to carry the new Config columns.
+ */
+function approvalSetupCardHTML(eventRow) {
+  setTimeout(function() { apqLoadSetupCard(eventRow); }, 0);
+  return '<div class="setup-card">' +
+    '<div class="setup-card-header">' +
+      '<span class="setup-card-title">\u2705 Approvals</span>' +
+      '<div class="setup-card-actions" id="apq-setup-count-' + eventRow + '"></div>' +
+    '</div>' +
+    '<div class="setup-card-body">' +
+      '<div style="margin-bottom:10px">' +
+        '<label class="field-label" style="font-size:11px;color:#64748b;margin-bottom:4px;display:block">Require approval before confirming</label>' +
+        '<select class="field-input" id="apq-req-' + eventRow + '" style="font-size:12px;padding:10px 12px" onchange="apqSaveRequiresApproval(' + eventRow + ',this.value)">' +
+          '<option value="">Default for this event type</option>' +
+          '<option value="yes">Yes \u2014 RSVPs land as Pending</option>' +
+          '<option value="no">No \u2014 confirm immediately</option>' +
+        '</select>' +
+        '<div class="setup-helper-text" id="apq-req-hint-' + eventRow + '"></div>' +
+      '</div>' +
+      '<div style="margin-bottom:10px">' +
+        '<label class="field-label" style="font-size:11px;color:#64748b;margin-bottom:4px;display:block">Skip the queue (auto-approve)</label>' +
+        '<input class="field-input" id="apq-auto-' + eventRow + '" placeholder="channable.com, kristen@stormkingconsulting.co" style="font-size:12px;padding:10px 12px" onblur="apqSaveAutoApprove(' + eventRow + ',this.value)">' +
+        '<div class="setup-helper-text">Emails or bare domains, comma-separated. Anyone matching is confirmed on submit \u2014 use it for sponsors and co-hosts so they don\'t wait behind cold RSVPs.</div>' +
+      '</div>' +
+      '<button class="setup-link-btn primary" onclick="openApprovalPanel(' + eventRow + ')">Open approval queue</button>' +
+    '</div></div>';
+}
+
+function apqLoadSetupCard(eventRow) {
+  google.script.run
+    .withSuccessHandler(function(res) {
+      if (!res || !res.success) return;
+      var sel = apqEl('apq-req-' + eventRow);
+      if (sel) {
+        var v = String(res.explicit || '').trim().toLowerCase();
+        sel.value = (v === 'yes' || v === 'no') ? v : '';
+      }
+      var hint = apqEl('apq-req-hint-' + eventRow);
+      if (hint) {
+        hint.textContent = res.requiresApproval
+          ? 'Currently ON. RSVPs land as Pending and wait for Stan, Kristen, or Sarah.'
+          : 'Currently OFF. RSVPs are confirmed on submit and added to the event calendar right away.';
+      }
+      var auto = apqEl('apq-auto-' + eventRow);
+      if (auto) auto.value = res.autoApprove || '';
+    })
+    .withFailureHandler(function() { /* non-fatal — controls stay at defaults */ })
+    .getEventRequiresApproval(eventRow);
+}
+
+function apqSaveRequiresApproval(eventRow, value) {
+  var payload = (value === 'yes') ? true : (value === 'no') ? false : null;
+  google.script.run
+    .withSuccessHandler(function() {
+      apqToast('Approval setting saved');
+      apqLoadSetupCard(eventRow);
+    })
+    .withFailureHandler(function(err) { apqToast('Error: ' + err.message); })
+    .updateEventRequiresApproval(eventRow, payload);
+}
+
+function apqSaveAutoApprove(eventRow, value) {
+  google.script.run
+    .withSuccessHandler(function() { apqToast('Auto-approve list saved'); })
+    .withFailureHandler(function(err) { apqToast('Error: ' + err.message); })
+    .updateEventAutoApprove(eventRow, value);
+}
+
+// ── Boot ──────────────────────────────────────────────────────────────────
+
+// Esc closes the panel — it's a full-height overlay, so a keyboard exit
+// matters. REV 2: skipped while the note field has focus, since Esc there was
+// closing the panel and discarding a half-typed note.
+document.addEventListener('keydown', function(e) {
+  if (e.key !== 'Escape' || !apqPanelIsOpen()) return;
+  var active = document.activeElement;
+  if (active && active.id === 'apqNote') return;
+  closeApprovalPanel();
+});
+
+// Keep the chip honest without the user refreshing. Skipped while the panel is
+// open so a count doesn't shift under someone mid-decision.
+setInterval(function() {
+  if (!apqPanelIsOpen()) refreshApprovalChip();
+}, 60 * 1000);
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', refreshApprovalChip);
+} else {
+  refreshApprovalChip();
+}
+</script>

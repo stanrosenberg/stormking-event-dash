@@ -1,0 +1,2828 @@
+<!--
+  LandingPageEditor.html · last touched at CODE_VERSION 73 · One place to edit
+  the whole landing page (Stan, 2026-10-23). New cards: Page basics (headline,
+  sub-headline, who it's for, type, member-led, date, times, timezone, venue,
+  city, host, sponsors), Registration (Open / Waitlist / Closed), Who's coming
+  (brand strip on/off, hidden brands, live preview), and About Storm King (the
+  network blurb on every page). Saves go through saveLandingPageBasics /
+  setRegistrationStatus / saveLpAboutSken (LandingPageSettings.gs), which reuse
+  the Dashboard's updaters so calendar sync and caches behave the same. A jump
+  bar links to every card. Host name is now editable here too.
+  Prior: CODE_VERSION 53 · Added an "About the Event" card (first card on the page, above Venue) with a textarea + "Save About copy" button, writing directly to the LP doc's "About" heading via saveLpAboutEvent — so editing the LP's lead copy no longer requires opening the Google Doc. Prior: CODE_VERSION 28 · Phase 5 polish (save fix + image preview + dirty indicator)
+  Internal LP editor. Served by doGet's `?view=landingeditor` route.
+  Consumes safeJsonStringify_(getLandingEditorData_(event, variant)) via injectedData.
+
+  Replaces the Phase 1 stub. Lets internal users (Evin/Stan) populate the LP
+  asset fields that the public LP renders — venue image/website/description,
+  host/moderator headshot + LinkedIn, sponsor logo/website URLs — and trigger
+  Host Bio / Moderator Bio generation against the event's LP doc. As of CV53
+  also lets them edit the About-the-Event copy directly (same doc-write
+  pattern as Host/Moderator bios and sponsor descriptions).
+
+  Brand partials are wired in via include_() for consistency with the public
+  surfaces, but the editor itself is utilitarian (not marketing-grade): white
+  cards on cream, tight forms, no marketing-scale serif H1. The hero is small
+  so the form sections get the focus.
+-->
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <?!= include_('BrandStyles') ?>
+  <style>
+    /* ── Editor-specific overrides on top of BrandStyles ── */
+    body.sken {
+      padding: 0;
+      min-height: 100vh;
+      background: var(--sken-cream);
+    }
+
+    .lpe-hero {
+      background: var(--sken-green-deep);
+      color: var(--sken-white);
+      padding: 16px 40px 28px;
+    }
+    .lpe-hero-inner {
+      max-width: 1240px;
+      margin: 0 auto;
+    }
+    .lpe-hero-toptag {
+      font-family: var(--sken-font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--sken-cream);
+      opacity: 0.85;
+      margin-bottom: 12px;
+    }
+    .lpe-hero h1 {
+      font-family: var(--sken-font-serif);
+      font-size: 32px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      line-height: 1.15;
+      color: var(--sken-white);
+      margin: 0 0 6px;
+    }
+    .lpe-hero-meta {
+      font-family: var(--sken-font-sans);
+      font-size: 14px;
+      color: var(--sken-cream);
+      opacity: 0.85;
+      line-height: 1.5;
+    }
+    .lpe-hero-meta .sep { opacity: 0.5; margin: 0 8px; }
+
+    /* Top action bar — variant tabs + view-public-LP button */
+    .lpe-action-bar {
+      max-width: 1240px;
+      margin: 24px auto 0;
+      padding: 0 40px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .lpe-tabs {
+      display: inline-flex;
+      background: var(--sken-white);
+      border: 1px solid rgba(36, 77, 72, 0.15);
+      border-radius: var(--sken-radius);
+      overflow: hidden;
+    }
+    .lpe-tab {
+      padding: 8px 18px;
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--sken-text-mid);
+      cursor: pointer;
+      background: transparent;
+      border: none;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .lpe-tab.is-active {
+      background: var(--sken-green-deep);
+      color: var(--sken-white);
+    }
+    .lpe-tab.is-disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .lpe-actions-right {
+      margin-left: auto;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* Top-level link button (view public LP, open LP doc, dashboard) */
+    a.lpe-link-btn,
+    button.lpe-link-btn {
+      display: inline-block;
+      padding: 9px 18px;
+      background: var(--sken-white);
+      color: var(--sken-green-deep);
+      border: 1px solid var(--sken-green-deep);
+      border-radius: var(--sken-radius);
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      text-decoration: none;
+      line-height: 1.2;
+    }
+    a.lpe-link-btn:hover,
+    button.lpe-link-btn:hover {
+      background: var(--sken-green-deep);
+      color: var(--sken-white);
+      text-decoration: none;
+    }
+    a.lpe-link-btn.is-primary,
+    button.lpe-link-btn.is-primary {
+      background: var(--sken-green-deep);
+      color: var(--sken-white);
+    }
+    a.lpe-link-btn.is-primary:hover,
+    button.lpe-link-btn.is-primary:hover {
+      background: var(--sken-text-dark);
+      color: var(--sken-white);
+    }
+
+    /* Form layout */
+    .lpe-workspace {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+      align-items: start;
+    }
+    .lpe-content {
+      max-width: none;
+      margin: 0;
+      padding: 28px 24px 80px 40px;
+    }
+    .lpe-preview {
+      position: sticky;
+      top: 12px;
+      height: calc(100vh - 24px);
+      margin: 28px 40px 24px 0;
+      background: var(--sken-white);
+      border: 1px solid rgba(36, 77, 72, 0.15);
+      border-radius: var(--sken-radius);
+      box-shadow: var(--sken-shadow-sm);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .lpe-preview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid rgba(36, 77, 72, 0.12);
+      font-family: var(--sken-font-sans);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--sken-green-deep);
+    }
+    .lpe-preview-toggle { display: inline-flex; border: 1px solid rgba(36, 77, 72, 0.2); border-radius: 8px; overflow: hidden; }
+    .lpe-preview-toggle button {
+      font: inherit; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 6px 8px; border: none; background: #fff; color: var(--sken-text-mid); cursor: pointer;
+    }
+    .lpe-preview-toggle button.is-on { background: var(--sken-green-deep); color: #fff; }
+    .lpe-live { flex: 1; overflow: auto; padding: 18px 16px 28px; background: #f7f4ee; }
+    .lpe-live h3 { font-family: var(--sken-font-serif); font-size: 26px; font-weight: 400; color: #244d48; margin: 0 0 8px; }
+    .lpe-live .lp-meta { font-family: var(--sken-font-sans); font-size: 13px; color: #3d5c57; margin-bottom: 14px; }
+    .lpe-live .lp-about { font-family: var(--sken-font-serif); font-size: 16px; line-height: 1.5; color: #1f2933; white-space: pre-wrap; }
+    .lpe-live .lp-cta { margin-top: 16px; display: inline-block; background: #244d48; color: #fff; border-radius: 999px; padding: 8px 14px; font-family: var(--sken-font-sans); font-size: 13px; font-weight: 700; }
+    .lpe-live .lp-draft { background: #fef3c7; color: #92400e; font-family: var(--sken-font-sans); font-size: 12px; font-weight: 700; padding: 6px 8px; border-radius: 6px; margin-bottom: 10px; }
+    .lpe-saved-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+    .lpe-qa { font-family: var(--sken-font-sans); font-size: 12px; font-weight: 800; border: none; border-radius: 999px; padding: 8px 12px; cursor: pointer; background: #e2e8f0; color: #334155; }
+    .lpe-qa.is-pass { background: #dcfce7; color: #166534; }
+    .lpe-qa.is-warn { background: #fef3c7; color: #92400e; }
+    .lpe-qa.is-fail { background: #fee2e2; color: #991b1b; }
+    .lpe-status { display: inline-flex; border: 1px solid rgba(36, 77, 72, 0.25); border-radius: 8px; overflow: hidden; }
+    .lpe-status button { font-family: var(--sken-font-sans); font-size: 12px; font-weight: 700; padding: 8px 10px; border: none; background: #fff; color: var(--sken-green-deep); cursor: pointer; }
+    .lpe-status button.is-on { background: var(--sken-green-deep); color: #fff; }
+    .lpe-qa-summary { max-width: 1240px; margin: 10px auto 0; padding: 0 40px; }
+    .lpe-qa-summary[hidden] { display: none; }
+    .lpe-qa-summary ul { margin: 0; padding: 10px 14px 10px 28px; background: #fff; border: 1px solid rgba(36, 77, 72, 0.15); border-radius: 10px; font-family: var(--sken-font-sans); font-size: 13px; color: #1f2933; }
+    .lpe-qa-summary li { margin: 4px 0; }
+    @media (max-width: 980px) {
+      .lpe-workspace { grid-template-columns: 1fr; }
+      .lpe-content { padding: 22px 20px 12px; }
+      .lpe-preview { position: relative; top: 0; height: 70vh; margin: 0 20px 28px; }
+    }
+    .lpe-card {
+      background: var(--sken-white);
+      border-radius: var(--sken-radius);
+      box-shadow: var(--sken-shadow-sm);
+      padding: 24px 28px 22px;
+      margin-bottom: 20px;
+    }
+    .lpe-card h2 {
+      font-family: var(--sken-font-serif);
+      font-size: 22px;
+      font-weight: 400;
+      color: var(--sken-green-deep);
+      letter-spacing: -0.005em;
+      margin: 0 0 4px;
+    }
+    .lpe-card-sub {
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      color: var(--sken-text-mid);
+      opacity: 0.85;
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+    .lpe-field {
+      margin-bottom: 14px;
+    }
+    .lpe-field-label {
+      font-family: var(--sken-font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--sken-text-mid);
+      margin-bottom: 6px;
+      display: block;
+    }
+    .lpe-readonly-pill {
+      display: inline-block;
+      padding: 3px 10px;
+      background: var(--sken-cream);
+      color: var(--sken-text-mid);
+      border-radius: 4px;
+      font-family: var(--sken-font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-left: 8px;
+    }
+    .lpe-input,
+    .lpe-textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid rgba(36, 77, 72, 0.18);
+      border-radius: 8px;
+      font-family: var(--sken-font-sans);
+      font-size: 14px;
+      color: var(--sken-text-dark);
+      background: var(--sken-white);
+      box-sizing: border-box;
+    }
+    .lpe-input:focus,
+    .lpe-textarea:focus {
+      outline: none;
+      border-color: var(--sken-green-deep);
+      box-shadow: 0 0 0 3px rgba(36, 77, 72, 0.12);
+    }
+    .lpe-textarea { min-height: 90px; resize: vertical; }
+    .lpe-input.readonly { background: var(--sken-cream); cursor: not-allowed; }
+
+    /* Dirty-field indicator: an input that has been edited but not yet saved
+       gets a subtle green-mid left border accent so users know they have
+       pending changes in the section. Cleared by markFieldClean() after save. */
+    .lpe-input.is-dirty,
+    .lpe-textarea.is-dirty {
+      border-left: 3px solid var(--sken-green-mid);
+      padding-left: 9px; /* compensate for 2px wider left border */
+      background: rgba(98, 140, 124, 0.04);
+    }
+
+    /* Drop zone for image upload */
+    .lpe-drop {
+      border: 2px dashed rgba(36, 77, 72, 0.28);
+      border-radius: 10px;
+      padding: 18px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      color: var(--sken-text-mid);
+    }
+    .lpe-drop:hover { border-color: var(--sken-green-deep); background: rgba(36, 77, 72, 0.04); }
+    .lpe-drop.is-uploading { border-color: var(--sken-green-mid); background: rgba(98, 140, 124, 0.08); cursor: wait; }
+    .lpe-drop-hint { font-size: 11px; opacity: 0.7; margin-top: 4px; }
+
+    .lpe-thumb-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    /* CV78: banner photo list */
+    .lpe-gallery-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+    .lpe-btn-small { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 12px; min-height: 36px; border-radius: 8px; border: 1px solid var(--sken-green-deep, #244D48); background: #fff; color: var(--sken-green-deep, #244D48); cursor: pointer; }
+    .lpe-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 10px 0 6px; }
+    .lpe-gallery-item { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid #DCE2D3; background: #F3F4EE; }
+    .lpe-gallery-item img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+    .lpe-gallery-item .lpe-gallery-tag { position: absolute; left: 6px; top: 6px; font-size: 11px; font-weight: 700; background: rgba(23,69,63,.85); color: #fff; padding: 2px 6px; border-radius: 4px; }
+    .lpe-gallery-actions { display: flex; justify-content: space-between; padding: 4px; gap: 4px; }
+    .lpe-gallery-actions button { flex: 1; font: inherit; font-size: 13px; min-height: 32px; border: 1px solid #DCE2D3; border-radius: 6px; background: #fff; cursor: pointer; }
+    .lpe-gallery-actions button:disabled { opacity: .35; cursor: default; }
+    .lpe-gallery.is-busy { opacity: .5; pointer-events: none; }
+    .lpe-thumb {
+      width: 80px;
+      height: 80px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 2px solid var(--sken-cream);
+      display: block;
+    }
+    .lpe-thumb-circle { border-radius: 50%; }
+    .lpe-thumb-empty {
+      width: 80px;
+      height: 80px;
+      border-radius: 8px;
+      background: var(--sken-cream);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--sken-font-sans);
+      font-size: 11px;
+      color: var(--sken-text-mid);
+      text-align: center;
+      padding: 4px;
+      box-sizing: border-box;
+    }
+
+    /* Action button row inside cards */
+    .lpe-card-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    button.lpe-btn-primary,
+    button.lpe-btn-secondary {
+      padding: 9px 18px;
+      border-radius: 8px;
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button.lpe-btn-primary {
+      background: var(--sken-green-deep);
+      color: var(--sken-white);
+      border: 1px solid var(--sken-green-deep);
+    }
+    button.lpe-btn-primary:hover { background: var(--sken-text-dark); }
+    button.lpe-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.lpe-btn-secondary {
+      background: var(--sken-white);
+      color: var(--sken-green-deep);
+      border: 1px solid var(--sken-green-deep);
+    }
+    button.lpe-btn-secondary:hover { background: var(--sken-cream); }
+    button.lpe-btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Sponsor logo slot */
+    .lpe-sponsor-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(36, 77, 72, 0.08);
+    }
+    .lpe-sponsor-row:last-child { border-bottom: none; }
+    .lpe-sponsor-logo {
+      width: 72px; height: 72px;
+      border-radius: 8px;
+      background: var(--sken-green-deep);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+    .lpe-sponsor-logo img {
+      max-width: 60px;
+      max-height: 60px;
+      object-fit: contain;
+      filter: brightness(0) invert(1);
+    }
+    .lpe-sponsor-logo .lpe-sponsor-label {
+      color: var(--sken-cream);
+      font-family: var(--sken-font-serif);
+      font-size: 12px;
+      text-align: center;
+      line-height: 1.2;
+      padding: 4px;
+    }
+    .lpe-sponsor-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .lpe-sponsor-name {
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--sken-text-dark);
+      margin-bottom: 4px;
+    }
+    .lpe-sponsor-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+    }
+    .lpe-sponsor-actions button {
+      padding: 5px 11px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    /* Bio preview block */
+    .lpe-bio-preview {
+      background: var(--sken-cream);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      color: var(--sken-text-dark);
+      line-height: 1.55;
+      margin-top: 8px;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .lpe-bio-preview-empty {
+      font-style: italic;
+      color: var(--sken-text-mid);
+      opacity: 0.7;
+    }
+
+    /* Toast / status */
+    .lpe-toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(40px);
+      background: var(--sken-green-deep);
+      color: var(--sken-white);
+      padding: 12px 22px;
+      border-radius: var(--sken-radius);
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--sken-shadow-md);
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+      z-index: 1000;
+    }
+    .lpe-toast.is-shown {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .lpe-toast.is-error { background: #8c2d2d; }
+
+    /* Modal — bio generator */
+    .lpe-modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(26, 46, 43, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 900;
+      padding: 20px;
+    }
+    .lpe-modal-backdrop.is-open { display: flex; }
+    .lpe-modal {
+      background: var(--sken-white);
+      border-radius: var(--sken-radius);
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 26px 28px 24px;
+      box-shadow: var(--sken-shadow-lg);
+    }
+    .lpe-modal h2 {
+      font-family: var(--sken-font-serif);
+      font-size: 22px;
+      color: var(--sken-green-deep);
+      margin: 0 0 4px;
+      font-weight: 400;
+    }
+    .lpe-modal-sub {
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      color: var(--sken-text-mid);
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+    .lpe-modal-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid rgba(36, 77, 72, 0.15);
+    }
+    .lpe-modal-tab {
+      background: transparent;
+      border: none;
+      padding: 9px 14px;
+      font-family: var(--sken-font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--sken-text-mid);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      letter-spacing: 0.02em;
+    }
+    .lpe-modal-tab.is-active {
+      color: var(--sken-green-deep);
+      border-bottom-color: var(--sken-green-deep);
+    }
+    .lpe-modal-pane { display: none; }
+    .lpe-modal-pane.is-active { display: block; }
+    .lpe-modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(36, 77, 72, 0.1);
+    }
+    .lpe-modal-status {
+      font-family: var(--sken-font-sans);
+      font-size: 12px;
+      color: var(--sken-text-mid);
+      margin-top: 10px;
+      min-height: 18px;
+    }
+    .lpe-modal-status.is-error { color: #8c2d2d; }
+
+    /* Mobile */
+    /* CV73: page-basics grid, registration switch, jump bar */
+    .lpe-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+    .lpe-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 14px; }
+    .lpe-help { font-family: var(--sken-font-sans); font-size: 12px; color: var(--sken-text-mid); opacity: .85; margin-top: 4px; line-height: 1.45; }
+    .lpe-check { display: flex; align-items: center; gap: 10px; font-family: var(--sken-font-sans); font-size: 14px; color: var(--sken-text-dark); min-height: 40px; cursor: pointer; }
+    .lpe-check input { width: 18px; height: 18px; accent-color: var(--sken-green-deep); }
+    .lpe-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .lpe-seg label {
+      display: block; border: 1.5px solid rgba(36, 77, 72, 0.18); border-radius: 10px; padding: 12px 14px; cursor: pointer;
+      font-family: var(--sken-font-sans); background: var(--sken-white); transition: border-color .15s ease, background .15s ease;
+    }
+    .lpe-seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .lpe-seg strong { display: block; font-size: 14px; color: var(--sken-green-deep); margin-bottom: 2px; }
+    .lpe-seg span { font-size: 12px; color: var(--sken-text-mid); line-height: 1.4; }
+    .lpe-seg input:checked + label { border-color: var(--sken-green-deep); background: rgba(36, 77, 72, 0.05); box-shadow: 0 0 0 2px rgba(36, 77, 72, 0.12); }
+    .lpe-seg input:focus-visible + label { outline: 2px solid var(--sken-green-deep); outline-offset: 2px; }
+    .lpe-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .lpe-chip { font-family: var(--sken-font-sans); font-size: 13px; font-weight: 600; padding: 7px 12px; min-height: 34px; border-radius: 999px; border: 1.5px solid rgba(36,77,72,.25); background: var(--sken-white); color: var(--sken-green-deep); cursor: pointer; }
+    .lpe-chip.is-on { background: var(--sken-green-deep); border-color: var(--sken-green-deep); color: var(--sken-white); }
+    .lpe-chip.is-auto { opacity: .85; cursor: default; }
+    .lpe-pills span { font-family: var(--sken-font-sans); font-size: 12px; padding: 4px 10px; border-radius: 999px; background: var(--sken-cream); color: var(--sken-green-deep); }
+    .lpe-jump { max-width: 1240px; margin: 16px auto 0; padding: 0 40px; display: flex; flex-wrap: wrap; gap: 8px; }
+    .lpe-jump a { font-family: var(--sken-font-sans); font-size: 12px; font-weight: 600; color: var(--sken-green-deep); text-decoration: none; padding: 6px 12px; border-radius: 999px; background: var(--sken-white); border: 1px solid rgba(36, 77, 72, 0.15); }
+    .lpe-jump a { display: inline-flex; align-items: center; min-height: 36px; } /* CV75 QA */
+    @media (pointer: coarse) {
+      .lpe-input, .lpe-textarea, .lpe-select, input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+      .lpe-sponsor-actions button, button.lpe-btn-primary, button.lpe-btn-secondary { min-height: 40px; }
+      .sken-footer-links a { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; min-width: 40px; }
+    }
+    .lpe-jump a:hover { background: var(--sken-green-deep); color: var(--sken-white); }
+    @media (max-width: 720px) {
+      .lpe-grid-2, .lpe-grid-3, .lpe-seg { grid-template-columns: 1fr; }
+      .lpe-jump { padding: 0 16px; }
+      .lpe-input, .lpe-textarea { font-size: 16px; }
+    }
+
+    @media (max-width: 720px) {
+      .lpe-hero { padding: 14px 20px 22px; }
+      .lpe-hero h1 { font-size: 24px; }
+      .lpe-action-bar { padding: 0 20px; gap: 10px; }
+      .lpe-content { padding: 22px 20px 60px; }
+      .lpe-card { padding: 20px 20px 18px; }
+      .lpe-actions-right { width: 100%; margin-left: 0; }
+    }
+  </style>
+</head>
+<body class="sken">
+
+  <?!= include_('BrandHeader') ?>
+
+  <!-- Hero — small editor hero, not a marketing one. Just enough to identify
+       the event being edited and show the variant. -->
+  <div class="lpe-hero">
+    <div class="lpe-hero-inner">
+      <div class="lpe-hero-toptag">Landing Page Editor</div>
+      <h1 id="lpe-event-name">Loading…</h1>
+      <div class="lpe-hero-meta" id="lpe-event-meta"></div>
+    </div>
+  </div>
+
+  <!-- Action bar — variant tabs + view public LP / open doc / back to dashboard -->
+  <div class="lpe-action-bar">
+    <div class="lpe-tabs" id="lpe-tabs">
+      <button type="button" class="lpe-tab" data-variant="a" onclick="switchVariant('a')">Variant A</button>
+      <button type="button" class="lpe-tab" data-variant="b" onclick="switchVariant('b')">Variant B</button>
+    </div>
+    <div class="lpe-actions-right">
+      <button type="button" id="lpe-qa-badge" class="lpe-qa" onclick="toggleQaSummary()">QA</button>
+      <span class="lpe-status" id="lpe-status">
+        <button type="button" id="lpe-status-draft" onclick="setPublishStatus('draft')">Draft</button>
+        <button type="button" id="lpe-status-live" onclick="setPublishStatus('published')">Published</button>
+      </span>
+      <button type="button" id="lpe-copy-preview" class="lpe-link-btn" onclick="copyPreviewLink()">Copy preview link</button>
+      <button type="button" id="lpe-export-doc" class="lpe-link-btn" onclick="exportLandingDoc()">Export Google Doc</button>
+      <a id="lpe-preview-btn" class="lpe-link-btn is-primary" target="_blank" rel="noopener">Preview public LP</a>
+      <button id="lpe-copy-link-btn" type="button" class="lpe-link-btn" onclick="copyPublicLink()">Copy public link</button>
+      <button id="lpe-alias-btn" type="button" class="lpe-link-btn" onclick="changeShortLink()">Change short link</button>
+      <a id="lpe-doc-btn" class="lpe-link-btn" target="_blank" rel="noopener">Open LP doc</a>
+      <a id="lpe-dashboard-btn" class="lpe-link-btn">Back to Dashboard</a>
+    </div>
+  </div>
+  <div class="lpe-qa-summary" id="lpe-qa-summary" hidden></div>
+
+  <!-- CV73: jump bar to every card -->
+  <nav class="lpe-jump" aria-label="Jump to section">
+    <a href="#lpe-card-basics">Basics</a>
+    <a href="#lpe-card-registration">Registration</a>
+    <a href="#lpe-card-about">About</a>
+    <a href="#lpe-card-website">Website</a>
+    <a href="#lpe-card-refs">Partner links</a>
+    <a href="#lpe-card-brands">Who's coming</a>
+    <a href="#lpe-card-venue">Venue</a>
+    <a href="#lpe-card-host">Host</a>
+    <a href="#lpe-card-moderator">Moderator</a>
+    <a href="#lpe-card-sponsor">Sponsors</a>
+    <a href="#lpe-card-sken">About Storm King</a>
+    <a href="#lpe-card-variant">Variants</a>
+  </nav>
+
+  <div class="lpe-workspace">
+  <div class="lpe-content">
+
+    <!-- ── CV73: Page basics ── -->
+    <!-- CV90: what's missing on the live page -->
+    <div class="lpe-card" id="lpe-card-missing" style="display:none"></div>
+
+    <div class="lpe-card" id="lpe-card-basics">
+      <h2>Page basics</h2>
+      <div class="lpe-card-sub">Everything in the top section of the landing page. Same fields as the Dashboard's Event Setup, so a change here shows up there too (and moves the calendar event when the date or time changes).</div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-b-externalEventName">Headline</label>
+        <input type="text" class="lpe-input" id="lpe-b-externalEventName" oninput="markFieldDirty(this)">
+        <div class="lpe-help">Guests see this. Leave blank to use the internal event name.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-b-eventTopic">Sub-headline</label>
+        <textarea class="lpe-textarea" id="lpe-b-eventTopic" style="min-height:60px" oninput="markFieldDirty(this)"></textarea>
+        <div class="lpe-help">The discussion topic under the headline.</div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-b-audience">Who it's for</label>
+        <input type="text" class="lpe-input" id="lpe-b-audience" placeholder="Director+ at brands doing $20M+ online" oninput="markFieldDirty(this)">
+        <div class="lpe-help">One line. Shows with the date and place, and on the request form.</div>
+      </div>
+      <div class="lpe-grid-2">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-eventType">Event type</label>
+          <select class="lpe-input" id="lpe-b-eventType" onchange="markFieldDirty(this)"></select>
+          <div class="lpe-help">Also sets the default for approvals and RSVP questions.</div>
+        </div>
+        <div class="lpe-field">
+          <span class="lpe-field-label">Format</span>
+          <label class="lpe-check"><input type="checkbox" id="lpe-b-isMemberOnly" onchange="markFieldDirty(this)"> Member-led (no sponsors shown)</label>
+        </div>
+      </div>
+      <div class="lpe-grid-3">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-eventDate">Date</label>
+          <input type="date" class="lpe-input" id="lpe-b-eventDate" onchange="markFieldDirty(this)">
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-startTime">Start</label>
+          <input type="time" class="lpe-input" id="lpe-b-startTime" step="900" onchange="markFieldDirty(this)">
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-endTime">End</label>
+          <input type="time" class="lpe-input" id="lpe-b-endTime" step="900" onchange="markFieldDirty(this)">
+        </div>
+      </div>
+      <div class="lpe-grid-3">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-timezone">Timezone</label>
+          <select class="lpe-input" id="lpe-b-timezone" onchange="markFieldDirty(this)">
+            <option value="">--</option><option>ET</option><option>CT</option><option>MT</option><option>PT</option>
+          </select>
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-venue">Venue</label>
+          <input type="text" class="lpe-input" id="lpe-b-venue" placeholder="Venue name, or Virtual" oninput="markFieldDirty(this)">
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-city">City</label>
+          <input type="text" class="lpe-input" id="lpe-b-city" oninput="markFieldDirty(this)">
+        </div>
+      </div>
+      <div class="lpe-grid-2">
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-host">Host</label>
+          <input type="text" class="lpe-input" id="lpe-b-host" oninput="markFieldDirty(this)">
+        </div>
+        <div class="lpe-field">
+          <label class="lpe-field-label" for="lpe-b-sponsors">Sponsors</label>
+          <input type="text" class="lpe-input" id="lpe-b-sponsors" placeholder="Comma-separated" oninput="markFieldDirty(this)">
+        </div>
+      </div>
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" id="lpe-b-save" onclick="saveBasics()">Save page basics</button>
+      </div>
+    </div>
+
+    <!-- ── CV73: Registration ── -->
+    <div class="lpe-card" id="lpe-card-registration">
+      <h2>Registration</h2>
+      <div class="lpe-card-sub">Saves as soon as you pick one. Seat counts are never shown on the page.</div>
+      <div class="lpe-seg" role="radiogroup" aria-label="Registration status">
+        <input type="radio" name="lpe-reg" id="lpe-reg-open" value="open" onchange="setRegStatus(this.value)">
+        <label for="lpe-reg-open"><strong>Open</strong><span>Normal requests (approval rules still apply).</span></label>
+        <input type="radio" name="lpe-reg" id="lpe-reg-waitlist" value="waitlist" onchange="setRegStatus(this.value)">
+        <label for="lpe-reg-waitlist"><strong>Waitlist</strong><span>Page says "Waitlist open". New requests land in the queue as Waitlisted and get the waitlist email.</span></label>
+        <input type="radio" name="lpe-reg" id="lpe-reg-closed" value="closed" onchange="setRegStatus(this.value)">
+        <label for="lpe-reg-closed"><strong>Closed</strong><span>Form is hidden; the page points people to the network instead.</span></label>
+      </div>
+    </div>
+
+    <!-- ── About the Event (CV53) ── -->
+    <div class="lpe-card" id="lpe-card-about">
+      <h2>About the Event</h2>
+      <div class="lpe-card-sub">The lead copy on the public page. Saving writes Event Content, which is what the page renders. Export Google Doc is optional.</div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-about-event">About the Event</label>
+        <textarea class="lpe-textarea" id="lpe-about-event" placeholder="What the event is about, who it's for, and why it matters." style="min-height:140px" oninput="markFieldDirty(this)"></textarea>
+      </div>
+
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="saveAboutEvent()">Save About copy</button>
+      </div>
+    </div>
+
+    <!-- ── CV74: Website ── -->
+    <div class="lpe-card" id="lpe-card-website">
+      <h2>Website</h2>
+      <div class="lpe-card-sub">Show this event in "What's coming up" on stormkingconsulting.co. Off by default, so invite-only events stay private. It drops off the site automatically once the date passes.</div>
+      <div class="lpe-field">
+        <label class="lpe-check"><input type="checkbox" id="lpe-web-on" onchange="markFieldDirty(this)"> Publish to the website</label>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-web-blurb">Website blurb</label>
+        <textarea class="lpe-textarea" id="lpe-web-blurb" style="min-height:70px" placeholder="One or two sentences. Blank uses the sub-headline." oninput="markFieldDirty(this)"></textarea>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-web-link">Button link (optional)</label>
+        <input type="url" class="lpe-input" id="lpe-web-link" placeholder="e.g. https://tinyurl.com/sk-… Blank uses this landing page." oninput="markFieldDirty(this)">
+      </div>
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="saveWebsite()">Save website settings</button>
+        <a class="lpe-link-btn" id="lpe-web-feed" target="_blank" rel="noopener">See the website feed</a>
+      </div>
+    </div>
+
+    <!-- ── CV74: Partner links ── -->
+    <div class="lpe-card" id="lpe-card-refs">
+      <h2>Partner links</h2>
+      <div class="lpe-card-sub">Give a partner their own link to this page. Requests that come through it are tagged "via [partner]" in the Approval Queue, the Slack alert and the response sheet. Every request is still reviewed.</div>
+      <div class="lpe-grid-2" style="grid-template-columns: 1fr auto; align-items:end">
+        <div class="lpe-field" style="margin-bottom:0">
+          <label class="lpe-field-label" for="lpe-ref-name">Partner or person</label>
+          <input type="text" class="lpe-input" id="lpe-ref-name" placeholder="e.g. Bronco Run" onkeydown="if(event.key==='Enter'){addRefLink();}">
+        </div>
+        <div class="lpe-field" style="margin-bottom:0"><button type="button" class="lpe-btn-primary" onclick="addRefLink()">Create link</button></div>
+      </div>
+      <div id="lpe-ref-list" style="margin-top:14px" class="lpe-help">Loading…</div>
+    </div>
+
+    <!-- ── CV73: Who's coming (brand strip) ── -->
+    <div class="lpe-card" id="lpe-card-brands">
+      <h2>Who's coming</h2>
+      <div class="lpe-card-sub">Shown as "Confirmed so far: leaders at …" once 3 or more brands qualify. The first three brands to RSVP show automatically; tap any other brand below to feature it too. Only approved guests who are full-time at a brand count: agencies, vendors, consultants and fractional leaders are left off (member survey answer, title, or company name), and so are sponsors and Storm King.</div>
+      <div class="lpe-field">
+        <label class="lpe-check"><input type="checkbox" id="lpe-brands-on" onchange="saveBrandStrip()"> Show "Confirmed so far" on this page</label>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-brands-hide">Leave these companies off</label>
+        <input type="text" class="lpe-input" id="lpe-brands-hide" placeholder="Comma-separated, e.g. a vendor's team or anyone who asked" oninput="markFieldDirty(this)">
+      </div>
+      <div class="lpe-field">
+        <span class="lpe-field-label">Qualifying brands (tap to feature)</span>
+        <div id="lpe-brands-preview" class="lpe-help"></div>
+      </div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-brands-allow">Always count these as brands <span class="lpe-readonly-pill">All events</span></label>
+        <input type="text" class="lpe-input" id="lpe-brands-allow" placeholder="Comma-separated, e.g. a brand whose name sounds like an agency" oninput="markFieldDirty(this)">
+      </div>
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="saveBrandStrip()">Save</button>
+        <button type="button" class="lpe-btn-secondary" onclick="refreshBrandPreview()">Refresh preview</button>
+      </div>
+    </div>
+
+    <!-- ── Venue ── -->
+    <div class="lpe-card" id="lpe-card-venue">
+      <h2>Venue</h2>
+      <div class="lpe-card-sub">Hero image and venue blurb. The image varies between variants; the website and description are shared across A/B.</div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-venue-image-drop">Venue image <span class="lpe-readonly-pill" id="lpe-venue-variant-pill">Variant A</span></label>
+        <div class="lpe-drop" id="lpe-venue-image-drop" onclick="document.getElementById('lpe-venue-image-input').click()">
+          <div>Drop an image, or click to choose a file</div>
+          <div class="lpe-drop-hint">Replaces the first photo. Recommended: 1200×800 or larger. JPG / PNG.</div>
+        </div>
+        <input type="file" id="lpe-venue-image-input" accept="image/*" style="display:none">
+        <div class="lpe-thumb-row">
+          <img id="lpe-venue-image-thumb" class="lpe-thumb" style="display:none" alt="Venue image preview">
+          <div id="lpe-venue-image-empty" class="lpe-thumb-empty">No image yet</div>
+        </div>
+        <!-- CV78: sliding banner. Two or more photos turn the hero into a slideshow. -->
+        <div class="lpe-gallery-head">
+          <span class="lpe-field-label" style="margin:0">Banner photos <span class="lpe-drop-hint" id="lpe-gallery-count"></span></span>
+          <button type="button" class="lpe-btn-small" id="lpe-gallery-add-btn" onclick="document.getElementById('lpe-gallery-input').click()">+ Add photos</button>
+        </div>
+        <input type="file" id="lpe-gallery-input" accept="image/*" multiple style="display:none">
+        <div class="lpe-gallery" id="lpe-gallery"></div>
+        <div class="lpe-drop-hint">Add two or more and the top of the page slides between them. The first photo is also the share image. Up to 8.</div>
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-venue-website">Venue website</label>
+        <input type="url" class="lpe-input" id="lpe-venue-website" placeholder="https://..." oninput="markFieldDirty(this)">
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-venue-description">Venue description</label>
+        <textarea class="lpe-textarea" id="lpe-venue-description" placeholder="Short blurb (optional). E.g. the restaurant's character, neighborhood, or chef." oninput="markFieldDirty(this)"></textarea>
+      </div>
+
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="saveVenue()">Save venue fields</button>
+      </div>
+    </div>
+
+    <!-- ── Host ── -->
+    <div class="lpe-card" id="lpe-card-host">
+      <h2>Host</h2>
+      <div class="lpe-card-sub">The network member hosting this event. Change the name in Page basics above. Headshot, LinkedIn, and bio are set here.</div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label">Host name <span class="lpe-readonly-pill">Edit in Page basics</span></label>
+        <input type="text" class="lpe-input readonly" id="lpe-host-name" readonly>
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-host-headshot-drop">Host headshot</label>
+        <div class="lpe-drop" id="lpe-host-headshot-drop" onclick="document.getElementById('lpe-host-headshot-input').click()">
+          <div>Drop a headshot image, or click to choose a file</div>
+          <div class="lpe-drop-hint">Square recommended. JPG / PNG.</div>
+        </div>
+        <input type="file" id="lpe-host-headshot-input" accept="image/*" style="display:none">
+        <div class="lpe-thumb-row">
+          <img id="lpe-host-headshot-thumb" class="lpe-thumb lpe-thumb-circle" style="display:none" alt="Host headshot preview">
+          <div id="lpe-host-headshot-empty" class="lpe-thumb-empty">No headshot</div>
+        </div>
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-host-linkedin">Host LinkedIn URL</label>
+        <input type="url" class="lpe-input" id="lpe-host-linkedin" placeholder="https://www.linkedin.com/in/..." oninput="markFieldDirty(this)">
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label">Host bio (in LP doc)</label>
+        <div class="lpe-bio-preview" id="lpe-host-bio-preview"></div>
+      </div>
+
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="openBioModal('Host')">Generate or edit Host Bio</button>
+        <button type="button" class="lpe-btn-secondary" onclick="saveHost()">Save host fields</button>
+      </div>
+    </div>
+
+    <!-- ── Moderator ── -->
+    <div class="lpe-card" id="lpe-card-moderator">
+      <h2>Moderator</h2>
+      <div class="lpe-card-sub">Optional. The sponsor-side speaker or third-party moderator running the discussion. Set the moderator name here — it doesn't live on the event row, only on the LP.</div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-moderator-name">Moderator name</label>
+        <input type="text" class="lpe-input" id="lpe-moderator-name" placeholder="Whitney Belmonte" oninput="markFieldDirty(this)">
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-moderator-headshot-drop">Moderator headshot</label>
+        <div class="lpe-drop" id="lpe-moderator-headshot-drop" onclick="document.getElementById('lpe-moderator-headshot-input').click()">
+          <div>Drop a headshot image, or click to choose a file</div>
+          <div class="lpe-drop-hint">Square recommended. JPG / PNG.</div>
+        </div>
+        <input type="file" id="lpe-moderator-headshot-input" accept="image/*" style="display:none">
+        <div class="lpe-thumb-row">
+          <img id="lpe-moderator-headshot-thumb" class="lpe-thumb lpe-thumb-circle" style="display:none" alt="Moderator headshot preview">
+          <div id="lpe-moderator-headshot-empty" class="lpe-thumb-empty">No headshot</div>
+        </div>
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-moderator-linkedin">Moderator LinkedIn URL</label>
+        <input type="url" class="lpe-input" id="lpe-moderator-linkedin" placeholder="https://www.linkedin.com/in/..." oninput="markFieldDirty(this)">
+      </div>
+
+      <div class="lpe-field">
+        <label class="lpe-field-label">Moderator bio (in LP doc)</label>
+        <div class="lpe-bio-preview" id="lpe-moderator-bio-preview"></div>
+      </div>
+
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="openBioModal('Moderator')">Generate or edit Moderator Bio</button>
+        <button type="button" class="lpe-btn-secondary" onclick="saveModerator()">Save moderator fields</button>
+      </div>
+    </div>
+
+    <!-- ── Sponsor ── -->
+    <div class="lpe-card" id="lpe-card-sponsor">
+      <h2>Sponsors</h2>
+      <div class="lpe-card-sub">One row per sponsor. Edit the description right here (saved into the LP doc per sponsor), or upload a logo and paste a website link. The Save button next to each row pushes that sponsor's description into the LP doc.</div>
+      <div id="lpe-sponsor-list"></div>
+
+      <div class="lpe-field" style="margin-top:14px">
+        <label class="lpe-field-label" for="lpe-sponsor-logo-drop">Add sponsor logo</label>
+        <div class="lpe-drop" id="lpe-sponsor-logo-drop" onclick="document.getElementById('lpe-sponsor-logo-input').click()">
+          <div>Drop a sponsor logo, or click to choose a file</div>
+          <div class="lpe-drop-hint">PNG with transparent background works best.</div>
+        </div>
+        <input type="file" id="lpe-sponsor-logo-input" accept="image/*" style="display:none">
+      </div>
+
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="saveSponsorWebsites()">Save sponsor websites</button>
+      </div>
+    </div>
+
+    <!-- ── CV73: About Storm King (global) ── -->
+    <div class="lpe-card" id="lpe-card-sken">
+      <h2>About Storm King</h2>
+      <div class="lpe-card-sub"><strong>Shared by every landing page.</strong> The paragraph in the "Closing the degrees of separation" block near the bottom. A change here updates all events at once.</div>
+      <div class="lpe-field">
+        <label class="lpe-field-label" for="lpe-sken">Network blurb</label>
+        <textarea class="lpe-textarea" id="lpe-sken" style="min-height:120px" oninput="markFieldDirty(this)"></textarea>
+      </div>
+      <div class="lpe-card-actions">
+        <button type="button" class="lpe-btn-primary" onclick="saveSken()">Save for all pages</button>
+      </div>
+    </div>
+
+    <!-- ── Variant management ── -->
+    <div class="lpe-card" id="lpe-card-variant">
+      <h2>Variants</h2>
+      <div class="lpe-card-sub">Variant A is created automatically by Generate All. Variant B is created on demand here — it clones A's LP doc and copies A's venue image into the B slot. From there you can edit B's prose in its own Google Doc and swap its venue image independently.</div>
+      <div id="lpe-variant-status"></div>
+      <div class="lpe-card-actions">
+        <button type="button" id="lpe-create-b-btn" class="lpe-btn-primary" onclick="createVariantB()">Create Variant B</button>
+      </div>
+    </div>
+
+  </div>
+  <aside class="lpe-preview" id="lpe-preview" aria-label="Landing page preview">
+    <div class="lpe-preview-bar">
+      <span>Live preview</span>
+      <div class="lpe-preview-toggle">
+        <button type="button" id="lpe-prev-live" class="is-on" onclick="setPreviewMode('live')">Editing</button>
+        <button type="button" id="lpe-prev-saved" onclick="setPreviewMode('saved')">Saved page</button>
+      </div>
+    </div>
+    <div id="lpe-live-preview" class="lpe-live"></div>
+    <iframe id="lpe-saved-frame" class="lpe-saved-frame" title="Saved landing page" hidden></iframe>
+  </aside>
+  </div>
+
+  <!-- Toast (save / error feedback) -->
+  <div class="lpe-toast" id="lpe-toast"></div>
+
+  <!-- Modal: Generate / Edit Host or Moderator Bio -->
+  <div class="lpe-modal-backdrop" id="lpe-bio-modal" onclick="onBioBackdropClick(event)">
+    <div class="lpe-modal" onclick="event.stopPropagation()">
+      <h2 id="lpe-bio-modal-title">Generate Host Bio</h2>
+      <div class="lpe-modal-sub" id="lpe-bio-modal-sub">Upload a LinkedIn PDF, paste a profile, or write the bio directly. Generation uses Claude with a Whitney three-beat prompt and writes the result into the LP doc.</div>
+
+      <div class="lpe-modal-tabs">
+        <button type="button" class="lpe-modal-tab is-active" data-pane="pdf" onclick="switchBioTab('pdf')">Upload PDF</button>
+        <button type="button" class="lpe-modal-tab" data-pane="text" onclick="switchBioTab('text')">Paste text</button>
+        <button type="button" class="lpe-modal-tab" data-pane="edit" onclick="switchBioTab('edit')">Edit directly</button>
+      </div>
+
+      <div class="lpe-modal-pane is-active" id="lpe-bio-pane-pdf">
+        <div class="lpe-drop" id="lpe-bio-pdf-drop" onclick="document.getElementById('lpe-bio-pdf-input').click()">
+          <div id="lpe-bio-pdf-label">Drop a LinkedIn PDF, or click to choose a file</div>
+          <div class="lpe-drop-hint">Export from linkedin.com/in/... → More → Save to PDF</div>
+        </div>
+        <input type="file" id="lpe-bio-pdf-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+
+      <div class="lpe-modal-pane" id="lpe-bio-pane-text">
+        <textarea class="lpe-textarea" id="lpe-bio-text-input" placeholder="Paste the LinkedIn About + Experience text here." style="min-height:180px"></textarea>
+      </div>
+
+      <div class="lpe-modal-pane" id="lpe-bio-pane-edit">
+        <textarea class="lpe-textarea" id="lpe-bio-edit-input" placeholder="Write or edit the bio prose. Saved verbatim into the LP doc — no Claude call." style="min-height:200px"></textarea>
+      </div>
+
+      <div class="lpe-modal-status" id="lpe-bio-modal-status"></div>
+
+      <div class="lpe-modal-actions">
+        <button type="button" class="lpe-btn-secondary" onclick="closeBioModal()">Cancel</button>
+        <button type="button" id="lpe-bio-generate-btn" class="lpe-btn-primary" onclick="onBioModalSubmit()">Generate</button>
+      </div>
+    </div>
+  </div>
+
+  <?!= include_('BrandFooter') ?>
+
+  <script>
+    // ── Server-injected payload (safeJsonStringify_ — see Code.gs) ──
+    // injectedData arrives pre-JSON-stringified so the value can sit raw on
+    // the right of the `=`. Note: there is NO separate INJECTED_EVENT_ROW
+    // scriptlet — having a fourth `editorTpl.injectedX = ...` line in
+    // doGetLandingEditor_ trips a GAS V8 parse error at the `return` line
+    // (see MEMORY.md lesson #4). Instead we read `eventRow` from the
+    // payload, which getLandingEditorData_ already exposes there.
+    var INJECTED_DATA = <?!= injectedData ?>;
+    var INJECTED_EVENT_ID = '<?!= injectedEventId ?>';
+    var INJECTED_VARIANT = '<?!= injectedVariant ?>';
+
+    var STATE = {
+      data: INJECTED_DATA,
+      eventRow: (INJECTED_DATA && INJECTED_DATA.eventRow) ? parseInt(INJECTED_DATA.eventRow, 10) : 0,
+      eventId: INJECTED_EVENT_ID,
+      variant: INJECTED_VARIANT || 'a',
+      bioRole: 'Host',           // active modal role
+      bioTab: 'pdf',             // active modal tab: 'pdf' | 'text' | 'edit'
+      bioPdfBase64: null,        // staged PDF for generation
+      bioPdfFileName: ''
+    };
+
+    // ─────────── Utility helpers ───────────
+    function esc(s) {
+      if (s === null || s === undefined) return '';
+      return String(s).replace(/[&<>"']/g, function(c) {
+        return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c];
+      });
+    }
+
+    function escAttr(s) {
+      return esc(s).replace(/`/g, '&#96;');
+    }
+
+    function showToast(message, isError) {
+      var t = document.getElementById('lpe-toast');
+      if (!t) return;
+      t.textContent = message;
+      t.classList.toggle('is-error', !!isError);
+      t.classList.add('is-shown');
+      setTimeout(function() { t.classList.remove('is-shown'); }, 2200);
+    }
+
+    // CV37 — Copy public LP link to clipboard. Sidesteps the workspace-prefix
+    // chooser-redirect that bites when copying from the browser address bar
+    // after a workspace-form redirect. The URL we copy comes from the server
+    // payload (landingUrlA / landingUrlB), which is built from CONFIG.WEB_APP_URL
+    // — guaranteed clean form per CV29 / MEMORY.md lesson #10.
+    //
+    // CV43 — now copies the TinyURL-shortened form by default (via the
+    // getLpShortLink server call) so Stan/Kristen get a clean tinyurl.com/...
+    // to paste into emails or LinkedIn DMs. First click per (event, variant)
+    // is a TinyURL round trip (~500ms); subsequent clicks are instant from
+    // the server-side cache. Falls back to the long URL silently if the
+    // shortener call fails so the button never produces a broken link.
+    function copyPublicLink() {
+      var d = STATE && STATE.data;
+      if (!d) { showToast('Page not ready yet — try again in a moment.', true); return; }
+      var longUrl = STATE.variant === 'b' ? d.landingUrlB : d.landingUrlA;
+      if (!longUrl) { showToast('No public LP URL available.', true); return; }
+      if (!(navigator.clipboard && navigator.clipboard.writeText)) {
+        showToast('Clipboard not supported in this browser.', true);
+        return;
+      }
+      var eventRow = d.eventRow;
+      if (!eventRow) {
+        // No row = can't ask the server; fall back to the long URL.
+        navigator.clipboard.writeText(longUrl).then(function() {
+          showToast('LP link copied (full URL)');
+        }).catch(function() {
+          showToast('Could not copy — check browser permissions.', true);
+        });
+        return;
+      }
+      showToast('Generating short link...');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          var url = (res && res.success && res.url) ? res.url : longUrl;
+          var isShort = !!(res && res.isShort);
+          navigator.clipboard.writeText(url).then(function() {
+            showToast(isShort ? 'Short LP link copied!' : 'LP link copied (full URL)');
+          }).catch(function() {
+            showToast('Could not copy — check browser permissions.', true);
+          });
+        })
+        .withFailureHandler(function() {
+          // Server hiccup: still copy the long URL so the button works.
+          navigator.clipboard.writeText(longUrl).then(function() {
+            showToast('LP link copied (full URL)');
+          }).catch(function() {
+            showToast('Could not copy — check browser permissions.', true);
+          });
+        })
+        .getLpShortLink(eventRow, STATE.variant || 'a');
+    }
+
+    // CV78 (Asana "Storm Spot Event Needs"): pick the tinyurl.com/... ending.
+    // The old short link keeps working; Copy public link hands out the new one.
+    function changeShortLink() {
+      var d = STATE && STATE.data;
+      if (!d || !d.eventRow) { showToast('Page not ready yet — try again in a moment.', true); return; }
+      var alias = prompt('New short link ending (letters, numbers and dashes, 5 to 30 characters).\n\ntinyurl.com/…\n\nThe current short link will keep working.', '');
+      if (alias === null) return;
+      alias = alias.trim().replace(/^https?:\/\/(www\.)?tinyurl\.com\//i, '');
+      if (!/^[a-zA-Z0-9_-]{5,30}$/.test(alias)) { showToast('Use 5 to 30 letters, numbers, dashes or underscores.', true); return; }
+      showToast('Checking tinyurl.com/' + alias + '…');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.success) { showToast((res && res.error) || 'Could not change the link.', true); return; }
+          var done = function() { showToast('Short link is now ' + res.url.replace(/^https?:\/\//, '') + ' (copied)'); };
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(res.url).then(done, done); else done();
+        })
+        .withFailureHandler(function(err) { showToast('Could not change the link: ' + (err && err.message ? err.message : err), true); })
+        .setLpShortAlias(d.eventRow, STATE.variant || 'a', alias);
+    }
+
+    // ── Dirty-field tracking ──
+    // Inputs the user has edited but not yet saved get a `is-dirty` class +
+    // dataset.dirty='1'. After a successful save, markFieldClean clears it.
+    // captureDirtyFields / restoreDirtyFields preserve typed values across
+    // server reloads (e.g. after an image upload triggers a payload refresh)
+    // so we never lose user typing in a section that wasn't being saved.
+    function markFieldDirty(elOrId) {
+      var el = (typeof elOrId === 'string') ? document.getElementById(elOrId) : elOrId;
+      if (!el) return;
+      el.dataset.dirty = '1';
+      el.classList.add('is-dirty');
+    }
+    function markFieldClean(elOrId) {
+      var el = (typeof elOrId === 'string') ? document.getElementById(elOrId) : elOrId;
+      if (!el) return;
+      el.dataset.dirty = '0';
+      el.classList.remove('is-dirty');
+    }
+
+    // Field key → input ID map. Used by save handlers to clear dirty state
+    // on the matching inputs after a successful save. Also doubles as the
+    // capture/restore list for reloadEditorData() (CV53: aboutEvent is here
+    // purely for that dirty-preservation round trip — it saves via its own
+    // saveAboutEvent()/saveLpAboutEvent() doc-write, not callSaveLandingFields,
+    // since it's an LP-doc section, not a plain Config field).
+    var FIELD_TO_INPUT_ID = {
+      aboutEvent:           'lpe-about-event',
+      venueWebsiteUrl:      'lpe-venue-website',
+      venueDescription:     'lpe-venue-description',
+      hostLinkedinUrl:      'lpe-host-linkedin',
+      moderatorName:        'lpe-moderator-name',
+      moderatorLinkedinUrl: 'lpe-moderator-linkedin',
+      // CV73 cards (keys only used for capture/restore across reloads)
+      _b_externalEventName: 'lpe-b-externalEventName',
+      _b_eventTopic:        'lpe-b-eventTopic',
+      _b_audience:          'lpe-b-audience',
+      _b_eventType:         'lpe-b-eventType',
+      _b_eventDate:         'lpe-b-eventDate',
+      _b_startTime:         'lpe-b-startTime',
+      _b_endTime:           'lpe-b-endTime',
+      _b_timezone:          'lpe-b-timezone',
+      _b_venue:             'lpe-b-venue',
+      _b_city:              'lpe-b-city',
+      _b_host:              'lpe-b-host',
+      _b_sponsors:          'lpe-b-sponsors',
+      _brandsHide:          'lpe-brands-hide',
+      _brandAllow:          'lpe-brands-allow',
+      _webBlurb:            'lpe-web-blurb',
+      _webLink:             'lpe-web-link',
+      _sken:                'lpe-sken'
+    };
+
+    function captureDirtyFields() {
+      var captured = {};
+      var keys = Object.keys(FIELD_TO_INPUT_ID);
+      for (var i = 0; i < keys.length; i++) {
+        var el = document.getElementById(FIELD_TO_INPUT_ID[keys[i]]);
+        if (el && el.dataset && el.dataset.dirty === '1') {
+          captured[keys[i]] = el.value;
+        }
+      }
+      // Sponsor website rows are dynamically rendered. Capture by index.
+      var sponsorInputs = document.querySelectorAll('[data-sponsor-website-index]');
+      var sponsorDirty = [];
+      for (var j = 0; j < sponsorInputs.length; j++) {
+        if (sponsorInputs[j].dataset.dirty === '1') {
+          sponsorDirty.push({
+            index: parseInt(sponsorInputs[j].getAttribute('data-sponsor-website-index'), 10),
+            value: sponsorInputs[j].value
+          });
+        }
+      }
+      if (sponsorDirty.length > 0) captured._sponsorWebsites = sponsorDirty;
+      // CV34: capture per-sponsor description textareas by sponsor name (the
+      // index can change if Col C is reordered, so name is more stable).
+      var descTextareas = document.querySelectorAll('textarea[data-sponsor-desc-name]');
+      var sponsorDescDirty = [];
+      for (var dt = 0; dt < descTextareas.length; dt++) {
+        if (descTextareas[dt].dataset.dirty === '1') {
+          sponsorDescDirty.push({
+            name: descTextareas[dt].getAttribute('data-sponsor-desc-name') || '',
+            value: descTextareas[dt].value
+          });
+        }
+      }
+      if (sponsorDescDirty.length > 0) captured._sponsorDescs = sponsorDescDirty;
+      return captured;
+    }
+
+    function restoreDirtyFields(captured) {
+      if (!captured) return;
+      var keys = Object.keys(captured);
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (k === '_sponsorWebsites' || k === '_sponsorDescs') continue;
+        var inputId = FIELD_TO_INPUT_ID[k];
+        if (!inputId) continue;
+        var el = document.getElementById(inputId);
+        if (el) {
+          el.value = captured[k];
+          markFieldDirty(el);
+        }
+      }
+      if (captured._sponsorWebsites) {
+        for (var j = 0; j < captured._sponsorWebsites.length; j++) {
+          var item = captured._sponsorWebsites[j];
+          var el2 = document.querySelector('[data-sponsor-website-index="' + item.index + '"]');
+          if (el2) {
+            el2.value = item.value;
+            markFieldDirty(el2);
+          }
+        }
+      }
+      if (captured._sponsorDescs) {
+        for (var sd = 0; sd < captured._sponsorDescs.length; sd++) {
+          var sdItem = captured._sponsorDescs[sd];
+          var el3 = document.querySelector('textarea[data-sponsor-desc-name="' + sdItem.name.replace(/"/g, '&quot;') + '"]');
+          if (el3) {
+            el3.value = sdItem.value;
+            markFieldDirty(el3);
+          }
+        }
+      }
+    }
+
+    function fileToBase64(file) {
+      return new Promise(function(resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function() {
+          var result = reader.result || '';
+          var idx = String(result).indexOf('base64,');
+          resolve(idx >= 0 ? String(result).substring(idx + 7) : '');
+        };
+        reader.onerror = function() { reject(reader.error || new Error('FileReader failed')); };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // ─────────── Render ───────────
+    function render() {
+      var d = STATE.data;
+      if (!d) {
+        document.getElementById('lpe-event-name').textContent = 'Event not found';
+        return;
+      }
+
+      // Hero
+      document.getElementById('lpe-event-name').textContent = d.eventName || 'Untitled Event';
+      try { renderMissing(d); } catch (mErr) {}
+      var metaParts = [];
+      if (d.eventDate) metaParts.push(d.eventDate);
+      if (d.city) metaParts.push(d.city);
+      if (d.venue && d.venue !== 'Virtual') metaParts.push(d.venue);
+      if (d.sponsors) metaParts.push('Sponsor: ' + d.sponsors);
+      if (d.host) metaParts.push('Host: ' + d.host);
+      document.getElementById('lpe-event-meta').innerHTML = metaParts.map(function(p) {
+        return '<span>' + esc(p) + '</span>';
+      }).join('<span class="sep">·</span>');
+
+      // Variant tab states
+      var tabs = document.querySelectorAll('#lpe-tabs .lpe-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        var t = tabs[i];
+        var v = t.getAttribute('data-variant');
+        t.classList.toggle('is-active', v === STATE.variant);
+        // Variant B tab is only "real" when a B doc exists; otherwise it's a placeholder until Create Variant B is clicked.
+        if (v === 'b' && !d.hasVariantB) {
+          t.classList.add('is-disabled');
+          t.setAttribute('title', 'Variant B not yet created');
+        } else {
+          t.classList.remove('is-disabled');
+          t.removeAttribute('title');
+        }
+      }
+
+      // Top action buttons
+      var previewBtn = document.getElementById('lpe-preview-btn');
+      previewBtn.href = STATE.variant === 'b' ? d.landingUrlB : d.landingUrlA;
+
+      var docBtn = document.getElementById('lpe-doc-btn');
+      var docUrl = STATE.variant === 'b' ? d.lpDocUrlB : d.lpDocUrlA;
+      if (docUrl) {
+        docBtn.href = docUrl;
+        docBtn.style.display = '';
+      } else {
+        docBtn.style.display = 'none';
+      }
+      document.getElementById('lpe-dashboard-btn').href = d.dashboardUrl || '#';
+
+      // Variant pill on venue image (only the venue image differs A vs B)
+      var pill = document.getElementById('lpe-venue-variant-pill');
+      pill.textContent = STATE.variant === 'b' ? 'Variant B' : 'Variant A';
+
+      // About the Event (CV53)
+      document.getElementById('lpe-about-event').value = d.aboutEvent || '';
+
+      // Venue
+      setImageThumb('lpe-venue-image-thumb', 'lpe-venue-image-empty', d.venueImageUrl);
+      renderVenueGallery(d);
+      document.getElementById('lpe-venue-website').value = d.venueWebsiteUrl || '';
+      document.getElementById('lpe-venue-description').value = d.venueDescription || '';
+
+      // Host
+      document.getElementById('lpe-host-name').value = d.host || '(no host set — edit on Dashboard)';
+      setImageThumb('lpe-host-headshot-thumb', 'lpe-host-headshot-empty', d.hostHeadshotUrl);
+      document.getElementById('lpe-host-linkedin').value = d.hostLinkedinUrl || '';
+      renderBioPreview('lpe-host-bio-preview', d.aboutHost, 'No host bio yet. Use Generate Host Bio to draft one.');
+
+      // Moderator
+      document.getElementById('lpe-moderator-name').value = d.moderatorName || '';
+      setImageThumb('lpe-moderator-headshot-thumb', 'lpe-moderator-headshot-empty', d.moderatorHeadshotUrl);
+      document.getElementById('lpe-moderator-linkedin').value = d.moderatorLinkedinUrl || '';
+      renderBioPreview('lpe-moderator-bio-preview', d.aboutModerator, 'No moderator bio yet. Use Generate Moderator Bio to draft one.');
+
+      // Sponsors
+      renderSponsors(d);
+
+      // CV73 cards
+      renderSettings(d);
+
+      // Variant create state
+      var createBtn = document.getElementById('lpe-create-b-btn');
+      var status = document.getElementById('lpe-variant-status');
+      if (d.hasVariantB) {
+        createBtn.disabled = true;
+        createBtn.textContent = 'Variant B already exists';
+        status.innerHTML = '<div class="lpe-card-sub" style="margin-bottom:0">Variant B doc: <a href="' + esc(d.lpDocUrlB) + '" target="_blank" rel="noopener">open in Google Docs</a></div>';
+      } else {
+        createBtn.disabled = !d.hasVariantA;
+        createBtn.textContent = 'Create Variant B';
+        status.innerHTML = d.hasVariantA
+          ? '<div class="lpe-card-sub" style="margin-bottom:0">Variant A is the only variant for this event right now.</div>'
+          : '<div class="lpe-card-sub" style="margin-bottom:0">No LP doc yet. The page still renders from Event Content. Export Google Doc when you want a Doc copy.</div>';
+      }
+      renderPublishControls();
+      paintLivePreview();
+      refreshSavedPreview();
+    }
+
+    function setImageThumb(thumbId, emptyId, url) {
+      var thumb = document.getElementById(thumbId);
+      var empty = document.getElementById(emptyId);
+      if (url) {
+        thumb.src = url;
+        thumb.style.display = '';
+        empty.style.display = 'none';
+      } else {
+        thumb.removeAttribute('src');
+        thumb.style.display = 'none';
+        empty.style.display = '';
+      }
+    }
+
+    function renderBioPreview(id, text, emptyHint) {
+      var el = document.getElementById(id);
+      if (text && text.trim()) {
+        el.classList.remove('lpe-bio-preview-empty');
+        el.textContent = text;
+      } else {
+        el.classList.add('lpe-bio-preview-empty');
+        el.textContent = emptyHint;
+      }
+    }
+
+    // CV34: client-side sponsor list splitter (mirrors splitSponsors_ in Code.gs).
+    function _splitSponsorsLpe(rawSponsorString) {
+      if (!rawSponsorString) return [];
+      var parts = String(rawSponsorString).split(/\s*[,|]\s*|\s+&\s+/);
+      var out = [];
+      for (var i = 0; i < parts.length; i++) {
+        var p = (parts[i] || '').trim();
+        if (p && !/^(tbd|tba|tbc|none|n\/?a|pending|storm king|storm king consulting|sken)$/i.test(p)) out.push(p);
+      }
+      return out;
+    }
+
+    function renderSponsors(d) {
+      var list = document.getElementById('lpe-sponsor-list');
+      var logos = (d.sponsorLogoUrls || []).slice();
+      var sites = (d.sponsorWebsiteUrls || []).slice();
+      // CV34: row count is now driven by sponsor names from Col C (so each
+      // sponsor has a row even before any logo is uploaded), with logo/website
+      // slots aligned by index.
+      var sponsorNames = _splitSponsorsLpe(d.sponsors || '');
+      var isMultiSponsor = sponsorNames.length > 1;
+      var sponsorDescMap = (d.sponsorDescriptions && typeof d.sponsorDescriptions === 'object') ? d.sponsorDescriptions : {};
+      var legacyDesc = d.sponsorDescription || '';
+
+      function _resolveDesc(name) {
+        if (!isMultiSponsor) return legacyDesc;
+        if (sponsorDescMap[name]) return sponsorDescMap[name];
+        var keys = Object.keys(sponsorDescMap);
+        for (var k = 0; k < keys.length; k++) {
+          if (keys[k].trim().toLowerCase() === name.trim().toLowerCase()) {
+            return sponsorDescMap[keys[k]];
+          }
+        }
+        return '';
+      }
+
+      // Pad sites to logos length.
+      while (sites.length < logos.length) sites.push('');
+
+      // Use sponsor names as the row driver. If there are no names yet (event
+      // has no sponsor — Member-Led? — but somehow the editor is open), fall
+      // back to the previous behavior driven by uploaded logos so we don't
+      // break the editor for unusual cases.
+      var rowCount = sponsorNames.length || logos.length;
+      // CV89: the live page only shows sponsors when the event has sponsor
+      // names (the Sponsors field in Page basics, Config Col C) and is not
+      // Member-led. Say so plainly here instead of letting saves look like
+      // they worked.
+      var memberLed = !!d.isMemberOnly;
+      var warnStyle = 'background:#fff4e5;border:1px solid #f0b35b;border-radius:8px;padding:12px 14px;margin:0 0 14px;font-size:14px;line-height:1.45;color:#5a3d00';
+      var goBtn = ' <button type="button" class="lpe-btn-secondary" style="margin-top:8px" onclick="lpeGoToSponsorNames()">Add sponsor names</button>';
+      var banner = '';
+      if (memberLed) {
+        banner = '<div style="' + warnStyle + '"><b>Sponsors are hidden on the live page</b> because this event is set to Member-led. Untick Member-led in Page basics if this event has sponsors.</div>';
+      } else if (!sponsorNames.length) {
+        banner = '<div style="' + warnStyle + '"><b>No sponsor yet.</b> The live page leaves the sponsor section out, which is right for a Storm King-hosted event. Add a name in Page basics whenever one is signed. The page does not need to be rebuilt.<br>' + goBtn + '</div>';
+      } else if (logos.length > sponsorNames.length) {
+        banner = '<div style="' + warnStyle + '">There are ' + logos.length + ' logos but only ' + sponsorNames.length + ' sponsor' + (sponsorNames.length === 1 ? '' : 's') + ' listed. Add the missing sponsor name in Page basics or remove the extra logo, so each logo sits next to the right sponsor.<br>' + goBtn + '</div>';
+      }
+      if (rowCount === 0) {
+        list.innerHTML = banner || '<div class="lpe-card-sub" style="margin:0">No sponsors on this event yet.</div>';
+        return;
+      }
+
+      var html = '';
+      for (var i = 0; i < rowCount; i++) {
+        var sname = sponsorNames[i] || ('Sponsor ' + (i + 1));
+        var u = logos[i] || '';
+        var w = sites[i] || '';
+        var desc = _resolveDesc(sname);
+        var safeName = esc(sname);
+        var dataNameAttr = sname.replace(/"/g, '&quot;');
+
+        html +=
+          '<div class="lpe-sponsor-row">' +
+            '<div class="lpe-sponsor-logo">' +
+              (u
+                ? '<img src="' + esc(u) + '" alt="' + safeName + ' logo">'
+                : '<span class="lpe-sponsor-label">No logo</span>') +
+            '</div>' +
+            '<div class="lpe-sponsor-meta">' +
+              '<div class="lpe-sponsor-name">' + safeName + '</div>' +
+              '<input type="url" class="lpe-input" placeholder="https://' + (sname.toLowerCase().replace(/[^a-z0-9]/g, '') || 'sponsor') + '.com" value="' + esc(w) + '" data-sponsor-website-index="' + i + '" oninput="markFieldDirty(this)">' +
+              '<label class="lpe-field-label" style="margin-top:10px;display:block">' + safeName + ' description</label>' +
+              '<textarea class="lpe-textarea" data-sponsor-desc-name="' + dataNameAttr + '" placeholder="1-2 sentences describing ' + safeName + '. Saved into the LP doc when you click Save below." style="min-height:90px" oninput="markFieldDirty(this)">' + esc(desc) + '</textarea>' +
+              '<div class="lpe-sponsor-actions">' +
+                '<button type="button" class="lpe-btn-primary" onclick="saveSponsorDescription(' + i + ')">Save description</button>' +
+                '<button type="button" class="lpe-btn-secondary" onclick="replaceSponsorLogo(' + i + ')">' + (u ? 'Replace logo' : 'Add logo') + '</button>' +
+                (u ? '<button type="button" class="lpe-btn-secondary" onclick="removeSponsorAt(' + i + ')">Remove logo</button>' : '') +
+              '</div>' +
+            '</div>' +
+          '</div>';
+      }
+      list.innerHTML = banner + html;
+    }
+
+    // CV89: jump to the Sponsors field in Page basics.
+    function lpeGoToSponsorNames() {
+      var el = document.getElementById('lpe-b-sponsors');
+      if (!el) return;
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { el.scrollIntoView(); }
+      setTimeout(function() { try { el.focus(); } catch (e) {} }, 400);
+    }
+
+    // CV34: save a single sponsor's description text into the LP doc's
+    // matching `## Sponsor Description: {Name}` H2 (multi) or
+    // `## Sponsor Description` H2 (single).
+    function saveSponsorDescription(idx) {
+      var rows = document.querySelectorAll('#lpe-sponsor-list .lpe-sponsor-row');
+      if (!rows[idx]) return;
+      var ta = rows[idx].querySelector('textarea[data-sponsor-desc-name]');
+      if (!ta) return;
+      var name = ta.getAttribute('data-sponsor-desc-name') || '';
+      var sponsorNames = _splitSponsorsLpe(STATE.data && STATE.data.sponsors ? STATE.data.sponsors : '');
+      var nameForServer = (sponsorNames.length > 1) ? name : '';
+      var bodyText = ta.value || '';
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result && result.success) {
+            // Update local state so subsequent reloads see the new value.
+            try {
+              if (STATE.data) {
+                if (sponsorNames.length > 1) {
+                  STATE.data.sponsorDescriptions = STATE.data.sponsorDescriptions || {};
+                  STATE.data.sponsorDescriptions[name] = bodyText;
+                } else {
+                  STATE.data.sponsorDescription = bodyText;
+                }
+              }
+            } catch (e) { /* swallow */ }
+            markFieldClean(ta);
+            showToast('Saved ' + (sponsorNames.length > 1 ? name : 'sponsor description'));
+            if (result.warning) {
+              showToast(result.warning, true);
+            }
+          } else {
+            showToast('Error: ' + (result ? result.error : 'unknown'), true);
+          }
+        })
+        .withFailureHandler(function(err) {
+          showToast('Error: ' + err.message, true);
+        })
+        .saveLpSponsorDescription(STATE.eventRow, STATE.variant, nameForServer, bodyText);
+    }
+
+    // ─────────── Variant switching ───────────
+    function switchVariant(v) {
+      if (v !== 'a' && v !== 'b') return;
+      if (v === 'b' && (!STATE.data || !STATE.data.hasVariantB)) {
+        showToast('Variant B not created yet — click Create Variant B', false);
+        return;
+      }
+      if (v === STATE.variant) return;
+      STATE.variant = v;
+      // Update URL so reloads keep the variant. Use replaceState so the back button doesn't bounce.
+      try {
+        var u = new URL(window.location.href);
+        if (v === 'a') u.searchParams.delete('v'); else u.searchParams.set('v', 'b');
+        window.history.replaceState({}, '', u.toString());
+      } catch (e) { /* old browsers */ }
+      // Re-fetch editor data for the new variant (venue image + LP doc URL change)
+      reloadEditorData();
+    }
+
+    function reloadEditorData() {
+      // Capture any in-flight dirty values so the server reload + render
+      // doesn't blow them away. Without this, typing in section A and then
+      // triggering ANY server action that calls reloadEditorData (image upload,
+      // bio gen, variant create, sponsor remove) loses the typed text.
+      var dirty = captureDirtyFields();
+      google.script.run
+        .withSuccessHandler(function(d) {
+          if (d) STATE.data = d;
+          render();
+          restoreDirtyFields(dirty);
+        })
+        .withFailureHandler(function(err) {
+          showToast('Could not reload: ' + (err && err.message ? err.message : err), true);
+        })
+        .getLandingEditorPayload(STATE.eventRow, STATE.variant);
+    }
+
+    // ─────────── Save handlers ───────────
+    // CV53: saveAboutEvent writes to the LP doc's "About" heading via
+    // saveLpAboutEvent, NOT callSaveLandingFields — aboutEvent is doc content,
+    // not a Config column, same distinction as the Host/Moderator bios and
+    // sponsor descriptions below.
+    function saveAboutEvent() {
+      var ta = document.getElementById('lpe-about-event');
+      var bodyText = ta.value || '';
+      google.script.run
+        .withSuccessHandler(function(result) {
+          if (result && result.success) {
+            if (STATE.data) {
+              STATE.data.aboutEvent = bodyText;
+              STATE.data.lpSource = 'structured';
+            }
+            markFieldClean(ta);
+            showToast('About copy saved');
+            paintLivePreview();
+            refreshSavedPreview();
+          } else {
+            showToast('Error: ' + (result ? result.error : 'unknown'), true);
+          }
+        })
+        .withFailureHandler(function(err) {
+          showToast('Error: ' + err.message, true);
+        })
+        .saveLpAboutEvent(STATE.eventRow, STATE.variant, bodyText);
+    }
+
+    function saveVenue() {
+      var fields = {
+        venueWebsiteUrl: document.getElementById('lpe-venue-website').value || '',
+        venueDescription: document.getElementById('lpe-venue-description').value || ''
+      };
+      callSaveLandingFields(fields, 'Venue saved');
+    }
+
+    function saveHost() {
+      var fields = {
+        hostLinkedinUrl: document.getElementById('lpe-host-linkedin').value || ''
+      };
+      callSaveLandingFields(fields, 'Host saved');
+    }
+
+    function saveModerator() {
+      var fields = {
+        moderatorName: document.getElementById('lpe-moderator-name').value || '',
+        moderatorLinkedinUrl: document.getElementById('lpe-moderator-linkedin').value || ''
+      };
+      callSaveLandingFields(fields, 'Moderator saved');
+    }
+
+    function saveSponsorWebsites() {
+      var inputs = document.querySelectorAll('[data-sponsor-website-index]');
+      var websites = [];
+      var maxIdx = -1;
+      for (var i = 0; i < inputs.length; i++) {
+        var idx = parseInt(inputs[i].getAttribute('data-sponsor-website-index'), 10);
+        websites[idx] = inputs[i].value || '';
+        if (idx > maxIdx) maxIdx = idx;
+      }
+      // Compact (no holes) for storage; preserves order.
+      var compact = [];
+      for (var j = 0; j <= maxIdx; j++) {
+        // CV89: accept "channable.com" (adds https://), refuse plain names.
+        var w = String(websites[j] || '').trim();
+        if (w && !/^https?:\/\//i.test(w)) {
+          if (/^[^\s\/]+\.[a-z]{2,}(\/\S*)?$/i.test(w)) {
+            w = 'https://' + w;
+            var wIn = document.querySelector('[data-sponsor-website-index="' + j + '"]');
+            if (wIn) wIn.value = w;
+          } else {
+            showToast('"' + w + '" isn\'t a web address. Enter something like https://' + (w.toLowerCase().replace(/[^a-z0-9]/g, '') || 'sponsor') + '.com', true);
+            return;
+          }
+        }
+        compact.push(w);
+      }
+      var hasNames = _splitSponsorsLpe(STATE.data && STATE.data.sponsors ? STATE.data.sponsors : '').length > 0;
+      callSaveLandingFields({ sponsorWebsiteUrls: compact }, hasNames ? 'Sponsor websites saved' : 'Websites saved, but hidden on the live page until sponsor names are added in Page basics');
+    }
+
+    function callSaveLandingFields(fields, successMsg) {
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            showToast(successMsg);
+            // Merge saved values into STATE.data locally and clear dirty state
+            // on the matching inputs. Skip the full reload that previously ran
+            // here — it would clobber any unsaved values typed in OTHER sections.
+            // Image uploads / bio gen / variant create still call reloadEditorData
+            // because they have server-side side effects we need fresh state for,
+            // and reloadEditorData now uses capture/restore to preserve dirty fields.
+            if (STATE.data) {
+              var keys = Object.keys(fields);
+              for (var i = 0; i < keys.length; i++) {
+                STATE.data[keys[i]] = fields[keys[i]];
+                var inputId = FIELD_TO_INPUT_ID[keys[i]];
+                if (inputId) markFieldClean(inputId);
+              }
+              try { renderMissing(STATE.data); } catch (mErr) {}
+              // Sponsor websites array — clear dirty on every sponsor input
+              // since saveSponsorWebsites sends the full list at once.
+              if (fields.sponsorWebsiteUrls) {
+                STATE.data.sponsorWebsiteUrls = fields.sponsorWebsiteUrls;
+                var sInputs = document.querySelectorAll('[data-sponsor-website-index]');
+                for (var j = 0; j < sInputs.length; j++) markFieldClean(sInputs[j]);
+              }
+            }
+          } else {
+            showToast('Save failed: ' + (res && res.error ? res.error : 'unknown'), true);
+          }
+        })
+        .withFailureHandler(function(err) {
+          showToast('Save failed: ' + (err && err.message ? err.message : err), true);
+        })
+        .saveLandingFields(STATE.eventRow, fields);
+    }
+
+    // ─────────── Image upload ───────────
+
+    // Map fieldName → { thumbId, emptyId } so we can show a local FileReader
+    // preview the moment the file is chosen, before the upload round trip
+    // completes. Sponsors are special-cased below since they live in a list.
+    var FIELD_TO_THUMB = {
+      venueImageUrl:        { thumbId: 'lpe-venue-image-thumb',        emptyId: 'lpe-venue-image-empty' },
+      hostHeadshotUrl:      { thumbId: 'lpe-host-headshot-thumb',      emptyId: 'lpe-host-headshot-empty' },
+      moderatorHeadshotUrl: { thumbId: 'lpe-moderator-headshot-thumb', emptyId: 'lpe-moderator-headshot-empty' }
+    };
+
+    function showLocalImagePreview(fieldName, file) {
+      var spec = FIELD_TO_THUMB[fieldName];
+      if (!spec) return; // sponsor logos: skip preview, server reload re-renders them
+      try {
+        var reader = new FileReader();
+        reader.onload = function(ev) {
+          var thumb = document.getElementById(spec.thumbId);
+          var empty = document.getElementById(spec.emptyId);
+          if (thumb) {
+            thumb.src = ev.target.result;
+            thumb.style.display = '';
+          }
+          if (empty) empty.style.display = 'none';
+        };
+        reader.readAsDataURL(file);
+      } catch (e) { /* ignore — server reload will sort it out */ }
+    }
+
+    // Soft warning if the venue image is smaller than the recommended size.
+    // Other surfaces (headshots, sponsor logos) have different size needs and
+    // don't get this warning. Read naturalWidth/naturalHeight via an Image()
+    // instance — works across browsers without a canvas.
+    function checkVenueImageDimensions(file) {
+      try {
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function() {
+          if (img.naturalWidth < 1200 || img.naturalHeight < 800) {
+            showToast(
+              'Heads up: image is ' + img.naturalWidth + '×' + img.naturalHeight +
+              '. Recommended 1200×800 or larger.',
+              false
+            );
+          }
+          URL.revokeObjectURL(url);
+        };
+        img.onerror = function() { URL.revokeObjectURL(url); };
+        img.src = url;
+      } catch (e) { /* swallow — warning is best-effort */ }
+    }
+
+    function handleImageUpload(fileInput, dropZoneId, fieldName, sponsorIndex) {
+      if (!fileInput.files || fileInput.files.length === 0) return;
+      var file = fileInput.files[0];
+      var drop = document.getElementById(dropZoneId);
+      drop.classList.add('is-uploading');
+
+      // Local preview immediately — don't wait for server. Faster perceived save.
+      showLocalImagePreview(fieldName, file);
+
+      // Soft dimension check for the venue image only.
+      if (fieldName === 'venueImageUrl') {
+        checkVenueImageDimensions(file);
+      }
+
+      fileToBase64(file).then(function(b64) {
+        var meta = (typeof sponsorIndex === 'number') ? { index: sponsorIndex } : null;
+        // CV90: for sponsor logos the server first checks whether the file is
+        // the exact same image as a logo already on the event. If it is, it
+        // saves nothing and answers duplicate:true; we ask before re-sending.
+        function send(m) {
+          google.script.run
+            .withSuccessHandler(function(res) {
+              drop.classList.remove('is-uploading');
+              if (res && res.duplicate) {
+                lpeShowDupNotice(drop, res.dupIndex, function() {
+                  var m2 = {};
+                  if (m) { for (var k in m) { if (m.hasOwnProperty(k)) m2[k] = m[k]; } }
+                  m2.allowDuplicate = true;
+                  drop.classList.add('is-uploading');
+                  send(m2);
+                }, function() {
+                  fileInput.value = '';
+                  reloadEditorData();
+                });
+                return;
+              }
+              fileInput.value = '';
+              if (res && res.success) {
+                showToast('Upload complete');
+                reloadEditorData();
+              } else {
+                showToast('Upload failed: ' + (res && res.error ? res.error : 'unknown'), true);
+              }
+            })
+            .withFailureHandler(function(err) {
+              drop.classList.remove('is-uploading');
+              fileInput.value = '';
+              showToast('Upload failed: ' + (err && err.message ? err.message : err), true);
+            })
+            .uploadLpImage(STATE.eventRow, fieldName, STATE.variant, b64, file.name, file.type || 'image/png', m);
+        }
+        send(meta);
+      }).catch(function(err) {
+        drop.classList.remove('is-uploading');
+        showToast('Could not read file: ' + err.message, true);
+      });
+    }
+
+    // ─────────── CV90: duplicate logo notice ───────────
+    function lpeShowDupNotice(drop, dupIndex, onUpload, onCancel) {
+      var old = document.getElementById('lpe-dup-notice');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      var names = _splitSponsorsLpe(STATE.data && STATE.data.sponsors ? STATE.data.sponsors : '');
+      var which = 'logo ' + (dupIndex + 1) + (names[dupIndex] ? ' (' + names[dupIndex] + ')' : '');
+      var box = document.createElement('div');
+      box.id = 'lpe-dup-notice';
+      box.setAttribute('style', 'background:#fff4e5;border:1px solid #f0b35b;border-radius:8px;padding:12px 14px;margin:10px 0 0;font-size:14px;line-height:1.45;color:#5a3d00');
+      box.innerHTML = '<b>This is the same image as ' + esc(which) + '</b>, which is already on this event. Nothing was saved. Did you mean to pick a different sponsor\'s logo?' +
+        '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
+          '<button type="button" class="lpe-btn-secondary" data-act="cancel">Cancel</button>' +
+          '<button type="button" class="lpe-btn-primary" data-act="upload">Upload anyway</button>' +
+        '</div>';
+      box.querySelector('[data-act="cancel"]').onclick = function() { box.parentNode.removeChild(box); onCancel(); };
+      box.querySelector('[data-act="upload"]').onclick = function() { box.parentNode.removeChild(box); onUpload(); };
+      if (drop && drop.parentNode) drop.parentNode.insertBefore(box, drop.nextSibling);
+      showToast('Same image as ' + which + '. Nothing saved yet.', true);
+    }
+
+    // ─────────── CV90: what's missing on the live page ───────────
+    // One short list at the top of the editor of anything blank or hidden on
+    // the public page, each with High / Medium / Low and a link to its card.
+    function lpeMissingItems(d) {
+      var items = [];
+      function add(level, text, card) { items.push({ level: level, text: text, card: card }); }
+      var isVirtual = /virtual/i.test(d.venue || '') || /virtual/i.test(d.city || '');
+      var names = d.isMemberOnly ? [] : _splitSponsorsLpe(d.sponsors || '');
+      var logos = (d.sponsorLogoUrls || []).filter(function(x) { return x; });
+      var sites = (d.sponsorWebsiteUrls || []);
+      var st = d.settings || {};
+
+      if (!d.isMemberOnly && !names.length) {
+        add('H', 'No sponsors listed, so the sponsor section is hidden. If this event has no sponsor, tick Member-led instead.', 'lpe-card-basics');
+      }
+      if (!isVirtual && !String(d.venue || '').trim()) {
+        add('H', 'No venue name. The page shows only the city.', 'lpe-card-basics');
+      }
+      if (!String(d.aboutEvent || '').trim()) {
+        add('H', 'No "About the event" text.', 'lpe-card-about');
+      }
+      if (names.length) {
+        var noLogo = 0, noSite = 0;
+        for (var i = 0; i < names.length; i++) {
+          if (!String((d.sponsorLogoUrls || [])[i] || '').trim()) noLogo++;
+          if (!String(sites[i] || '').trim()) noSite++;
+        }
+        if (noLogo) add('M', noLogo + ' sponsor' + (noLogo === 1 ? ' has' : 's have') + ' no logo.', 'lpe-card-sponsor');
+        if (logos.length > names.length) add('M', 'More logos (' + logos.length + ') than sponsors (' + names.length + '), so a logo may sit next to the wrong name.', 'lpe-card-sponsor');
+        if (noSite) add('L', noSite + ' sponsor' + (noSite === 1 ? ' has' : 's have') + ' no website link.', 'lpe-card-sponsor');
+      }
+      if (!isVirtual) {
+        var photos = (d.venueImagesA || []).length || d.venueImageUrlA || d.venueImageUrl;
+        if (!photos) add('M', 'No venue photo.', 'lpe-card-venue');
+        if (!String(d.venueDescription || '').trim()) add('L', 'No venue description.', 'lpe-card-venue');
+        if (!String(d.venueWebsiteUrl || '').trim()) add('L', 'No venue website.', 'lpe-card-venue');
+      }
+      if (String(d.host || '').trim() && !d.hostHeadshotUrl) {
+        add('M', 'No photo for the host (' + d.host + ').', 'lpe-card-host');
+      }
+      if (String(d.moderatorName || '').trim() && !d.moderatorHeadshotUrl) {
+        add('M', 'No photo for the moderator (' + d.moderatorName + ').', 'lpe-card-moderator');
+      }
+      if (st && st.publishToWebsite === false) {
+        add('L', 'Not on the website\'s events list. Fine if this event is invite-only.', 'lpe-card-website');
+      }
+      var rank = { H: 0, M: 1, L: 2 };
+      items.sort(function(a, b) { return rank[a.level] - rank[b.level]; });
+      return items;
+    }
+
+    function renderMissing(d) {
+      var card = document.getElementById('lpe-card-missing');
+      if (!card || !d) return;
+      var items = lpeMissingItems(d);
+      var label = { H: 'High', M: 'Medium', L: 'Low' };
+      var color = { H: '#b42318', M: '#b54708', L: '#475467' };
+      card.style.display = '';
+      if (!items.length) {
+        card.innerHTML = '<h2>What\'s missing</h2><div class="lpe-card-sub" style="margin:0">Nothing. Everything on this page is filled in.</div>';
+        return;
+      }
+      var html = '<h2>What\'s missing</h2><div class="lpe-card-sub">Blank or hidden on the live page right now. Click one to go to it.</div><div>';
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        html += '<a href="#' + it.card + '" style="display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid rgba(0,0,0,0.08);text-decoration:none;color:inherit">' +
+          '<span style="flex:0 0 64px;font-size:12px;font-weight:600;color:' + color[it.level] + '">' + label[it.level] + '</span>' +
+          '<span style="font-size:14px;line-height:1.4">' + esc(it.text) + '</span></a>';
+      }
+      card.innerHTML = html + '</div>';
+    }
+
+    // ─────────── CV78: banner photos (several venue images) ───────────
+    var GALLERY = [];
+    function renderVenueGallery(d) {
+      var list = (STATE.variant === 'b' && d.venueImagesB && d.venueImagesB.length) ? d.venueImagesB : (STATE.variant === 'b' ? [] : (d.venueImagesA || []));
+      if (STATE.variant === 'b' && !list.length && d.venueImageUrlB) list = [d.venueImageUrlB];
+      if (STATE.variant !== 'b' && !list.length && d.venueImageUrlA) list = [d.venueImageUrlA];
+      GALLERY = list.slice(0, 8);
+      var box = document.getElementById('lpe-gallery');
+      if (!box) return;
+      // The banner list shows every photo, so the single lead thumbnail would repeat the first.
+      var thumbRow = document.getElementById('lpe-venue-image-thumb');
+      if (thumbRow && thumbRow.parentNode) thumbRow.parentNode.style.display = GALLERY.length ? 'none' : '';
+      document.getElementById('lpe-gallery-count').textContent = GALLERY.length ? '(' + GALLERY.length + ')' : '';
+      document.getElementById('lpe-gallery-add-btn').disabled = GALLERY.length >= 8;
+      if (!GALLERY.length) { box.innerHTML = '<div class="lpe-thumb-empty">No photos yet</div>'; return; }
+      box.innerHTML = GALLERY.map(function(u, i) {
+        return '<div class="lpe-gallery-item"><img src="' + escAttr(u) + '" alt="Banner photo ' + (i + 1) + '" loading="lazy">' +
+          (i === 0 ? '<span class="lpe-gallery-tag">First</span>' : '') +
+          '<div class="lpe-gallery-actions">' +
+          '<button type="button" aria-label="Move earlier" onclick="moveGalleryPhoto(' + i + ',-1)"' + (i === 0 ? ' disabled' : '') + '>&larr;</button>' +
+          '<button type="button" aria-label="Move later" onclick="moveGalleryPhoto(' + i + ',1)"' + (i === GALLERY.length - 1 ? ' disabled' : '') + '>&rarr;</button>' +
+          '<button type="button" aria-label="Remove photo" onclick="removeGalleryPhoto(' + i + ')">&times;</button>' +
+          '</div></div>';
+      }).join('');
+    }
+    function saveGallery(next, msg) {
+      var box = document.getElementById('lpe-gallery');
+      box.classList.add('is-busy');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          box.classList.remove('is-busy');
+          if (res && res.success) { showToast(msg || 'Saved'); reloadEditorData(); }
+          else showToast('Save failed: ' + (res && res.error ? res.error : 'unknown'), true);
+        })
+        .withFailureHandler(function(err) { box.classList.remove('is-busy'); showToast('Save failed: ' + (err && err.message ? err.message : err), true); })
+        .saveVenueImages(STATE.eventRow, STATE.variant, next);
+    }
+    function moveGalleryPhoto(i, dir) {
+      var j = i + dir; if (j < 0 || j >= GALLERY.length) return;
+      var next = GALLERY.slice(); var t = next[i]; next[i] = next[j]; next[j] = t;
+      saveGallery(next, 'Order saved');
+    }
+    function removeGalleryPhoto(i) {
+      if (!confirm('Remove this photo from the banner? The file stays in Drive.')) return;
+      var next = GALLERY.slice(); next.splice(i, 1);
+      saveGallery(next, 'Photo removed');
+    }
+    function uploadGalleryFiles(files) {
+      files = Array.prototype.slice.call(files || [], 0, Math.max(0, 8 - GALLERY.length));
+      if (!files.length) { showToast('The banner holds up to 8 photos.', true); return; }
+      var box = document.getElementById('lpe-gallery');
+      box.classList.add('is-busy');
+      var done = 0, failed = 0;
+      var next = function() {
+        if (!files.length) {
+          box.classList.remove('is-busy');
+          document.getElementById('lpe-gallery-input').value = '';
+          showToast(failed ? (done + ' added, ' + failed + ' failed') : (done === 1 ? 'Photo added' : done + ' photos added'), !!failed);
+          reloadEditorData();
+          return;
+        }
+        var f = files.shift();
+        checkVenueImageDimensions(f);
+        fileToBase64(f).then(function(b64) {
+          google.script.run
+            .withSuccessHandler(function(res) { if (res && res.success) done++; else failed++; next(); })
+            .withFailureHandler(function() { failed++; next(); })
+            .uploadLpImage(STATE.eventRow, 'venueImageUrl', STATE.variant, b64, f.name, f.type || 'image/png', { append: true });
+        }).catch(function() { failed++; next(); });
+      };
+      next();
+    }
+
+    function bindImageUpload(inputId, dropZoneId, fieldName) {
+      var input = document.getElementById(inputId);
+      input.addEventListener('change', function() {
+        handleImageUpload(input, dropZoneId, fieldName);
+      });
+
+      // Drag and drop
+      var drop = document.getElementById(dropZoneId);
+      drop.addEventListener('dragover', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = 'var(--sken-green-deep)';
+        drop.style.background = 'rgba(36, 77, 72, 0.08)';
+      });
+      drop.addEventListener('dragleave', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = '';
+        drop.style.background = '';
+      });
+      drop.addEventListener('drop', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = '';
+        drop.style.background = '';
+        if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+          input.files = ev.dataTransfer.files;
+          handleImageUpload(input, dropZoneId, fieldName);
+        }
+      });
+    }
+
+    // Sponsor logo upload — special-case so we can route the slot index.
+    var SPONSOR_REPLACE_INDEX = null;
+    function replaceSponsorLogo(idx) {
+      SPONSOR_REPLACE_INDEX = idx;
+      document.getElementById('lpe-sponsor-logo-input').click();
+    }
+    function removeSponsorAt(idx) {
+      if (!confirm('Remove sponsor #' + (idx + 1) + '?')) return;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            showToast('Sponsor removed');
+            reloadEditorData();
+          } else {
+            showToast('Remove failed: ' + (res && res.error ? res.error : 'unknown'), true);
+          }
+        })
+        .withFailureHandler(function(err) {
+          showToast('Remove failed: ' + (err && err.message ? err.message : err), true);
+        })
+        .removeSponsorLogo(STATE.eventRow, idx);
+    }
+
+    function bindSponsorUpload() {
+      var input = document.getElementById('lpe-sponsor-logo-input');
+      var drop = document.getElementById('lpe-sponsor-logo-drop');
+
+      input.addEventListener('change', function() {
+        var idx = SPONSOR_REPLACE_INDEX;
+        SPONSOR_REPLACE_INDEX = null;
+        handleImageUpload(input, 'lpe-sponsor-logo-drop', 'sponsorLogoUrl', idx);
+      });
+
+      drop.addEventListener('dragover', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = 'var(--sken-green-deep)';
+        drop.style.background = 'rgba(36, 77, 72, 0.08)';
+      });
+      drop.addEventListener('dragleave', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = '';
+        drop.style.background = '';
+      });
+      drop.addEventListener('drop', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = '';
+        drop.style.background = '';
+        if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+          input.files = ev.dataTransfer.files;
+          var idx = SPONSOR_REPLACE_INDEX;
+          SPONSOR_REPLACE_INDEX = null;
+          handleImageUpload(input, 'lpe-sponsor-logo-drop', 'sponsorLogoUrl', idx);
+        }
+      });
+    }
+
+    // ─────────── Variant B creation ───────────
+    function createVariantB() {
+      var btn = document.getElementById('lpe-create-b-btn');
+      btn.disabled = true;
+      btn.textContent = 'Creating Variant B…';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            showToast(res.alreadyExisted ? 'Variant B already existed' : 'Variant B created');
+            STATE.variant = 'b';
+            try {
+              var u = new URL(window.location.href);
+              u.searchParams.set('v', 'b');
+              window.history.replaceState({}, '', u.toString());
+            } catch (e) { /* ignore */ }
+            reloadEditorData();
+          } else {
+            btn.disabled = false;
+            btn.textContent = 'Create Variant B';
+            showToast('Could not create Variant B: ' + (res && res.error ? res.error : 'unknown'), true);
+          }
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false;
+          btn.textContent = 'Create Variant B';
+          showToast('Could not create Variant B: ' + (err && err.message ? err.message : err), true);
+        })
+        .createLandingVariant(STATE.eventRow, 'b');
+    }
+
+    // ─────────── Bio modal ───────────
+    function openBioModal(role) {
+      STATE.bioRole = role;
+      STATE.bioPdfBase64 = null;
+      STATE.bioPdfFileName = '';
+
+      document.getElementById('lpe-bio-modal-title').textContent = 'Generate ' + role + ' Bio';
+      document.getElementById('lpe-bio-pdf-label').textContent = 'Drop a LinkedIn PDF, or click to choose a file';
+
+      // Pre-fill the Edit pane with whatever's currently in the LP doc.
+      var existing = (role === 'Moderator') ? (STATE.data && STATE.data.aboutModerator) : (STATE.data && STATE.data.aboutHost);
+      document.getElementById('lpe-bio-edit-input').value = existing || '';
+      document.getElementById('lpe-bio-text-input').value = '';
+      document.getElementById('lpe-bio-pdf-input').value = '';
+      document.getElementById('lpe-bio-modal-status').textContent = '';
+      document.getElementById('lpe-bio-modal-status').classList.remove('is-error');
+
+      switchBioTab('pdf');
+      document.getElementById('lpe-bio-modal').classList.add('is-open');
+    }
+
+    function closeBioModal() {
+      document.getElementById('lpe-bio-modal').classList.remove('is-open');
+    }
+
+    function onBioBackdropClick(ev) {
+      // Click outside the modal closes it.
+      if (ev.target && ev.target.id === 'lpe-bio-modal') closeBioModal();
+    }
+
+    function switchBioTab(tab) {
+      STATE.bioTab = tab;
+      var tabs = document.querySelectorAll('.lpe-modal-tab');
+      for (var i = 0; i < tabs.length; i++) {
+        tabs[i].classList.toggle('is-active', tabs[i].getAttribute('data-pane') === tab);
+      }
+      var panes = document.querySelectorAll('.lpe-modal-pane');
+      for (var j = 0; j < panes.length; j++) {
+        var pane = panes[j];
+        pane.classList.toggle('is-active', pane.id === 'lpe-bio-pane-' + tab);
+      }
+      var btn = document.getElementById('lpe-bio-generate-btn');
+      btn.textContent = (tab === 'edit') ? 'Save Bio' : 'Generate';
+    }
+
+    function onBioModalSubmit() {
+      var role = STATE.bioRole;
+      var tab = STATE.bioTab;
+      var status = document.getElementById('lpe-bio-modal-status');
+      var btn = document.getElementById('lpe-bio-generate-btn');
+      status.classList.remove('is-error');
+
+      if (tab === 'edit') {
+        var text = document.getElementById('lpe-bio-edit-input').value || '';
+        if (!text.trim()) { status.textContent = 'Bio is empty.'; status.classList.add('is-error'); return; }
+        btn.disabled = true;
+        status.textContent = 'Saving…';
+        google.script.run
+          .withSuccessHandler(function(res) {
+            btn.disabled = false;
+            if (res && res.success) {
+              status.textContent = 'Saved.';
+              showToast(role + ' bio saved');
+              closeBioModal();
+              reloadEditorData();
+            } else {
+              status.textContent = 'Save failed: ' + (res && res.error ? res.error : 'unknown');
+              status.classList.add('is-error');
+            }
+          })
+          .withFailureHandler(function(err) {
+            btn.disabled = false;
+            status.textContent = 'Save failed: ' + (err && err.message ? err.message : err);
+            status.classList.add('is-error');
+          })
+          .saveLpRoleBio(STATE.eventRow, STATE.variant, role, text);
+        return;
+      }
+
+      if (tab === 'pdf') {
+        if (!STATE.bioPdfBase64) {
+          status.textContent = 'Drop or choose a LinkedIn PDF first.';
+          status.classList.add('is-error');
+          return;
+        }
+        btn.disabled = true;
+        status.textContent = 'Generating with Claude (this can take 15–30 seconds)…';
+        runBioGen(role, 'pdf', STATE.bioPdfBase64, btn, status);
+        return;
+      }
+
+      if (tab === 'text') {
+        var src = document.getElementById('lpe-bio-text-input').value || '';
+        if (!src.trim()) {
+          status.textContent = 'Paste the LinkedIn About + Experience text first.';
+          status.classList.add('is-error');
+          return;
+        }
+        btn.disabled = true;
+        status.textContent = 'Generating with Claude (this can take 15–30 seconds)…';
+        runBioGen(role, 'text', src, btn, status);
+      }
+    }
+
+    function runBioGen(role, sourceType, sourceData, btn, status) {
+      // google.script.run is a chainable proxy. Bracket-notation dispatch
+      // (`run[fnName](...)`) works in modern GAS but is undocumented; pick
+      // the explicit method to be safe across editor and deployed contexts.
+      function onSuccess(res) {
+        btn.disabled = false;
+        if (res && res.success) {
+          status.textContent = 'Generated and saved.';
+          showToast(role + ' bio generated');
+          closeBioModal();
+          reloadEditorData();
+        } else {
+          status.textContent = 'Generation failed: ' + (res && res.error ? res.error : 'unknown');
+          status.classList.add('is-error');
+        }
+      }
+      function onFailure(err) {
+        btn.disabled = false;
+        status.textContent = 'Generation failed: ' + (err && err.message ? err.message : err);
+        status.classList.add('is-error');
+      }
+
+      var runner = google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure);
+      if (role === 'Moderator') {
+        runner.generateModeratorBio(STATE.eventRow, STATE.variant, sourceType, sourceData);
+      } else {
+        runner.generateHostBio(STATE.eventRow, STATE.variant, sourceType, sourceData);
+      }
+    }
+
+    function bindBioPdfUpload() {
+      var input = document.getElementById('lpe-bio-pdf-input');
+      var drop = document.getElementById('lpe-bio-pdf-drop');
+      var label = document.getElementById('lpe-bio-pdf-label');
+
+      function consume(file) {
+        label.textContent = 'Reading: ' + file.name + '…';
+        fileToBase64(file).then(function(b64) {
+          STATE.bioPdfBase64 = b64;
+          STATE.bioPdfFileName = file.name;
+          label.textContent = 'Ready: ' + file.name;
+        }).catch(function(err) {
+          label.textContent = 'Could not read PDF: ' + err.message;
+        });
+      }
+
+      input.addEventListener('change', function() {
+        if (input.files && input.files.length > 0) consume(input.files[0]);
+      });
+
+      drop.addEventListener('dragover', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = 'var(--sken-green-deep)';
+        drop.style.background = 'rgba(36, 77, 72, 0.08)';
+      });
+      drop.addEventListener('dragleave', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = '';
+        drop.style.background = '';
+      });
+      drop.addEventListener('drop', function(ev) {
+        ev.preventDefault();
+        drop.style.borderColor = '';
+        drop.style.background = '';
+        if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length > 0) {
+          input.files = ev.dataTransfer.files;
+          consume(ev.dataTransfer.files[0]);
+        }
+      });
+    }
+
+    // ─────────── Boot ───────────
+    // ─────────── CV73: Page basics / Registration / Who's coming / About SK ───────────
+    // Inputs on the Page basics card, keyed by the field name the server expects.
+    var BASICS_IDS = ['externalEventName', 'eventTopic', 'audience', 'eventType', 'eventDate',
+      'startTime', 'endTime', 'timezone', 'venue', 'city', 'host', 'sponsors'];
+
+    function basicsCurrent(d) {
+      var st = d.settings || {};
+      return {
+        externalEventName: d.externalEventName || '',
+        eventTopic: st.eventTopic != null ? st.eventTopic : (d.eventTopic || ''),
+        audience: st.audience || '',
+        eventType: d.eventType || '',
+        eventDate: d.eventDate || '',
+        startTime: st.startTimeInput || '',
+        endTime: st.endTimeInput || '',
+        timezone: st.timezone || '',
+        venue: d.venue || '',
+        city: d.city || '',
+        host: d.host || '',
+        sponsors: d.sponsors || '',
+        isMemberOnly: !!d.isMemberOnly
+      };
+    }
+
+    function renderSettings(d) {
+      var st = d.settings;
+      if (!st) { // older Code.gs: hide the new cards rather than show blanks
+        ['lpe-card-basics', 'lpe-card-registration', 'lpe-card-website', 'lpe-card-brands', 'lpe-card-sken'].forEach(function(id) {
+          var el = document.getElementById(id); if (el) el.style.display = 'none';
+        });
+        return;
+      }
+      var cur = basicsCurrent(d);
+      var typeSel = document.getElementById('lpe-b-eventType');
+      var types = (st.eventTypes || []).slice();
+      if (cur.eventType && types.indexOf(cur.eventType) === -1) types.unshift(cur.eventType);
+      typeSel.innerHTML = types.map(function(t) { return '<option value="' + escAttr(t) + '">' + esc(t) + '</option>'; }).join('');
+      document.getElementById('lpe-b-externalEventName').placeholder = d.eventName || '';
+      BASICS_IDS.forEach(function(k) {
+        var el = document.getElementById('lpe-b-' + k);
+        if (el && el.dataset.dirty !== '1') el.value = cur[k] || '';
+      });
+      var mo = document.getElementById('lpe-b-isMemberOnly');
+      if (mo.dataset.dirty !== '1') mo.checked = cur.isMemberOnly;
+
+      var reg = st.registrationStatus || 'open';
+      var regEl = document.getElementById('lpe-reg-' + reg);
+      if (regEl) regEl.checked = true;
+
+      document.getElementById('lpe-brands-on').checked = st.brandsOnLp !== 'no';
+      var hide = document.getElementById('lpe-brands-hide');
+      if (hide.dataset.dirty !== '1') hide.value = st.brandsHide || '';
+      // CV78 speed: the brand preview loads on its own once that card is near the screen.
+      if (!st.brandPreview && STATE.lastBrandPreview) st.brandPreview = STATE.lastBrandPreview;
+      if (st.brandPreview) renderBrandPreview(st.brandPreview);
+      else { document.getElementById('lpe-brands-preview').textContent = 'Checking approved guests…'; whenVisible('lpe-card-brands', function() { refreshBrandPreview(true); }); }
+      var allow = document.getElementById('lpe-brands-allow');
+      if (allow.dataset.dirty !== '1') allow.value = st.brandAllow || '';
+
+      var sk = document.getElementById('lpe-sken');
+      if (sk.dataset.dirty !== '1') sk.value = st.aboutSken || '';
+
+      // CV74 website
+      var webOn = document.getElementById('lpe-web-on');
+      if (webOn.dataset.dirty !== '1') webOn.checked = !!st.publishToWebsite;
+      var wb = document.getElementById('lpe-web-blurb');
+      if (wb.dataset.dirty !== '1') wb.value = st.websiteBlurb || '';
+      wb.placeholder = 'One or two sentences. Blank uses: ' + (st.eventTopic || 'the sub-headline');
+      var wl = document.getElementById('lpe-web-link');
+      if (wl.dataset.dirty !== '1') wl.value = st.websiteLink || '';
+      var feed = document.getElementById('lpe-web-feed');
+      if (st.websiteFeedUrl) feed.href = st.websiteFeedUrl; else feed.style.display = 'none';
+    }
+
+    // ─────────── CV74: Partner links (Referrals.gs) ───────────
+    function renderRefLinks(res) {
+      var box = document.getElementById('lpe-ref-list');
+      if (!res || !res.success) { box.textContent = (res && res.error) || 'Could not load partner links.'; return; }
+      if (!res.links.length) { box.innerHTML = 'No partner links yet. <button type="button" class="lpe-btn-secondary" data-note="">Copy a note with the plain link</button>'; return; }
+      box.innerHTML = res.links.map(function(l) {
+        return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid rgba(36,77,72,.1)">' +
+          '<div style="flex:1;min-width:160px"><strong style="color:var(--sken-green-deep);font-size:14px">' + esc(l.name) + '</strong>' +
+          '<div style="font-size:12px">' + l.requests + ' request' + (l.requests === 1 ? '' : 's') + ' · ' + l.approved + ' approved' + (l.adHoc ? ' · typed by hand' : '') + '</div></div>' +
+          '<button type="button" class="lpe-btn-secondary" data-copy="' + escAttr(l.url) + '">Copy link</button>' +
+          '<button type="button" class="lpe-btn-secondary" data-note="' + escAttr(l.ref) + '">Copy note</button>' +
+          (l.adHoc ? '' : '<button type="button" class="lpe-btn-secondary" data-remove="' + escAttr(l.ref) + '">Remove</button>') +
+        '</div>';
+      }).join('') +
+        '<div id="lpe-ref-note-wrap" style="display:none;margin-top:12px"><label class="lpe-label" for="lpe-ref-note" style="display:block;font-size:13px;font-weight:700;margin-bottom:6px">Partner note</label>' +
+        '<textarea id="lpe-ref-note" readonly rows="8" style="width:100%;font:inherit;font-size:14px;line-height:1.5;padding:10px 12px;border:1px solid rgba(36,77,72,.25);border-radius:10px;background:#fff"></textarea>' +
+        '<div style="font-size:12px;margin-top:4px">Uses only what the public page shows: headline, date, place, who it\'s for and confirmed brands. No guest names.</div></div>';
+    }
+    // CV75: forwardable note for a partner (Referrals.gs getPartnerNote).
+    function copyPartnerNote(ref) {
+      showToast('Writing the note…');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.success) { showToast((res && res.error) || 'No note', true); return; }
+          var wrap = document.getElementById('lpe-ref-note-wrap'), ta = document.getElementById('lpe-ref-note');
+          if (wrap && ta) { wrap.style.display = 'block'; ta.value = res.text; ta.focus(); ta.select(); }
+          var done = function() { showToast(res.closed ? 'Note copied (requests are closed on this event)' : 'Note copied'); };
+          var fallback = function() { showToast('Note is ready below, copy it from there'); };
+          if (navigator.clipboard) navigator.clipboard.writeText(res.text).then(done, fallback); else fallback();
+        })
+        .withFailureHandler(function(err) { showToast('No note: ' + err.message, true); })
+        .getPartnerNote(STATE.eventRow, ref || '');
+    }
+    function loadRefLinks() {
+      google.script.run.withSuccessHandler(renderRefLinks)
+        .withFailureHandler(function(err) { renderRefLinks({ success: false, error: err.message }); })
+        .getReferralLinks(STATE.eventRow);
+    }
+    function addRefLink() {
+      var inp = document.getElementById('lpe-ref-name');
+      if (!inp.value.trim()) { showToast('Add a partner name', true); return; }
+      google.script.run.withSuccessHandler(function(res) { renderRefLinks(res); if (res && res.success) { inp.value = ''; showToast('Link created'); } })
+        .withFailureHandler(function(err) { showToast('Not created: ' + err.message, true); })
+        .addReferralLink(STATE.eventRow, inp.value.trim());
+    }
+    document.addEventListener('click', function(e) {
+      var c = e.target.closest && e.target.closest('[data-copy]');
+      if (c) {
+        var url = c.getAttribute('data-copy');
+        var ok = function() { showToast('Link copied'); };
+        if (navigator.clipboard) navigator.clipboard.writeText(url).then(ok, function() { window.prompt('Copy this link', url); });
+        else window.prompt('Copy this link', url);
+      }
+      var n = e.target.closest && e.target.closest('[data-note]');
+      if (n) copyPartnerNote(n.getAttribute('data-note'));
+      var r = e.target.closest && e.target.closest('[data-remove]');
+      if (r && confirm('Remove this link from the list? Requests already tagged keep their tag.')) {
+        google.script.run.withSuccessHandler(renderRefLinks).removeReferralLink(STATE.eventRow, r.getAttribute('data-remove'));
+      }
+    });
+
+    function saveWebsite() {
+      var on = document.getElementById('lpe-web-on'), wb = document.getElementById('lpe-web-blurb'), wl = document.getElementById('lpe-web-link');
+      var fields = { publishToWebsite: on.checked, websiteBlurb: wb.value || '', websiteLink: (wl.value || '').trim() };
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            [on, wb, wl].forEach(markFieldClean);
+            if (STATE.data && STATE.data.settings) { STATE.data.settings.publishToWebsite = fields.publishToWebsite; STATE.data.settings.websiteBlurb = fields.websiteBlurb; STATE.data.settings.websiteLink = fields.websiteLink; }
+            showToast(fields.publishToWebsite ? 'On the website' : 'Not on the website');
+          } else showToast('Save failed: ' + (res && res.error ? res.error : 'unknown'), true);
+        })
+        .withFailureHandler(function(err) { showToast('Save failed: ' + err.message, true); })
+        .saveLandingPageBasics(STATE.eventRow, fields);
+    }
+
+    // CV75: chips. Auto = first three by RSVP order (locked); others toggle
+    // into the featured list, in the order tapped.
+    var FEATURED = null;
+    function renderBrandPreview(p) {
+      var box = document.getElementById('lpe-brands-preview');
+      var all = (p && p.allQualifying) || null;
+      if (!all) return renderBrandPreviewNames(p);
+      if (!document.getElementById('lpe-brands-on').checked) { box.textContent = 'Turned off for this event.'; return; }
+      if (FEATURED === null) FEATURED = all.filter(function(b) { return b.featured; }).map(function(b) { return b.name; });
+      if (!all.length) { box.innerHTML = esc('No qualifying brands yet.') + screenedHtml(p); return; }
+      var shownCount = all.filter(function(b) { return b.auto; }).length + FEATURED.length;
+      box.innerHTML =
+        (all.length < 3 ? '<div style="margin-bottom:8px">Hidden on the page until 3 brands qualify (' + all.length + ' so far).</div>' : '') +
+        '<div class="lpe-pills" role="group" aria-label="Qualifying brands">' + all.map(function(b) {
+          var on = b.auto || FEATURED.indexOf(b.name) !== -1;
+          return '<button type="button" class="lpe-chip' + (on ? ' is-on' : '') + (b.auto ? ' is-auto' : '') + '"' +
+            (b.auto ? ' disabled title="Shows automatically (first three to RSVP)"' : ' data-feature="' + escAttr(b.name) + '" aria-pressed="' + on + '"') + '>' +
+            esc(b.name) + (b.auto ? ' · auto' : (on ? ' ✓' : '')) + (b.people > 1 ? ' <span style="opacity:.7">×' + b.people + '</span>' : '') + '</button>';
+        }).join('') + '</div>' +
+        '<div style="margin-top:8px">Showing ' + shownCount + ' of ' + all.length + (all.length > shownCount ? '; the rest appear as "+ ' + (all.length - shownCount) + ' more".' : '.') + '</div>' +
+        screenedHtml(p);
+    }
+    document.addEventListener('click', function(e) {
+      var chip = e.target.closest && e.target.closest('[data-feature]');
+      if (!chip || FEATURED === null) return;
+      var name = chip.getAttribute('data-feature'), i = FEATURED.indexOf(name);
+      if (i === -1) FEATURED.push(name); else FEATURED.splice(i, 1);
+      document.getElementById('lpe-brands-preview').dataset.dirty = '1';
+      renderBrandPreview(STATE.data.settings.brandPreview);
+    });
+
+    function renderBrandPreviewNames(p) {
+      var box = document.getElementById('lpe-brands-preview');
+      var names = (p && p.names) || [];
+      if (!document.getElementById('lpe-brands-on').checked) { box.textContent = 'Turned off for this event.'; return; }
+      if (!names.length) {
+        box.innerHTML = esc('Hidden until at least 3 brands qualify' + (p && p.qualifying ? ' (' + p.qualifying + ' so far).' : '.')) + screenedHtml(p);
+        return;
+      }
+      var more = Math.max((p.total || 0) - names.length, 0);
+      box.innerHTML = '<div class="lpe-pills">' + names.map(function(n) { return '<span>' + esc(n) + '</span>'; }).join('') +
+        (more ? '<span>+ ' + more + ' more</span>' : '') + '</div>' + screenedHtml(p);
+    }
+
+    // CV74: what was left off and why (agency / consultant / fractional).
+    function screenedHtml(p) {
+      var list = (p && p.screened) || [];
+      if (!list.length) return '';
+      return '<div style="margin-top:12px"><span class="lpe-field-label" style="margin-bottom:4px">Left off (not full-time brand-side)</span>' +
+        list.map(function(x) { return '<div>' + esc(x.name) + ' <span style="opacity:.7">· ' + esc(x.reason) + '</span></div>'; }).join('') +
+        '<div class="lpe-help" style="margin-top:6px">Wrong call on a real brand? Add it to "Always count these as brands" below.</div></div>';
+    }
+
+    function saveBasics() {
+      var d = STATE.data || {};
+      var cur = basicsCurrent(d);
+      var changed = {};
+      BASICS_IDS.forEach(function(k) {
+        var el = document.getElementById('lpe-b-' + k);
+        if (!el) return;
+        var v = (el.value || '').trim();
+        if (v !== String(cur[k] || '').trim()) changed[k] = v;
+      });
+      var mo = document.getElementById('lpe-b-isMemberOnly');
+      if (mo.checked !== cur.isMemberOnly) changed.isMemberOnly = mo.checked;
+      if (!Object.keys(changed).length) { showToast('No changes to save'); return; }
+      if (changed.eventDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(changed.eventDate)) { showToast('Pick a date', true); return; }
+      var btn = document.getElementById('lpe-b-save');
+      btn.disabled = true; btn.textContent = 'Saving…';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          btn.disabled = false; btn.textContent = 'Save page basics';
+          if (res && res.success) {
+            BASICS_IDS.forEach(function(k) { markFieldClean('lpe-b-' + k); });
+            markFieldClean(mo);
+            showToast('Saved: ' + ((res.saved || []).join(', ') || 'page basics'));
+            reloadEditorData();
+          } else {
+            showToast('Save failed: ' + (res && res.error ? res.error : 'unknown'), true);
+          }
+        })
+        .withFailureHandler(function(err) {
+          btn.disabled = false; btn.textContent = 'Save page basics';
+          showToast('Save failed: ' + (err && err.message ? err.message : err), true);
+        })
+        .saveLandingPageBasics(STATE.eventRow, changed);
+    }
+
+    function setRegStatus(v) {
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            if (STATE.data && STATE.data.settings) STATE.data.settings.registrationStatus = v;
+            showToast(v === 'waitlist' ? 'Waitlist is on' : (v === 'closed' ? 'Requests closed' : 'Requests open'));
+          } else {
+            showToast('Not saved: ' + (res && res.error ? res.error : 'unknown'), true);
+            renderSettings(STATE.data);
+          }
+        })
+        .withFailureHandler(function(err) { showToast('Not saved: ' + err.message, true); renderSettings(STATE.data); })
+        .setRegistrationStatus(STATE.eventRow, v);
+    }
+
+    function saveBrandStrip() {
+      var on = document.getElementById('lpe-brands-on').checked;
+      var hide = document.getElementById('lpe-brands-hide');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) {
+            markFieldClean(hide);
+            if (STATE.data && STATE.data.settings) { STATE.data.settings.brandsOnLp = on ? 'yes' : 'no'; STATE.data.settings.brandsHide = hide.value; }
+            showToast('Saved');
+            refreshBrandPreview();
+          } else {
+            showToast('Save failed: ' + (res && res.error ? res.error : 'unknown'), true);
+          }
+        })
+        .withFailureHandler(function(err) { showToast('Save failed: ' + err.message, true); })
+        .saveLandingPageBasics(STATE.eventRow, { brandsOnLp: on ? 'yes' : 'no', brandsHide: hide.value || '', brandAllow: document.getElementById('lpe-brands-allow').value || '',
+          featuredBrands: (FEATURED || []).join(', ') });
+      markFieldClean('lpe-brands-allow');
+    }
+
+    // CV78 speed: run fn once, when the card scrolls near the screen (or right away without IntersectionObserver).
+    var _seen = {};
+    function whenVisible(id, fn) {
+      if (_seen[id]) return; var el = document.getElementById(id);
+      if (!el || !('IntersectionObserver' in window)) { _seen[id] = 1; fn(); return; }
+      var io = new IntersectionObserver(function(entries) {
+        if (entries.some(function(e) { return e.isIntersecting; })) { io.disconnect(); if (!_seen[id]) { _seen[id] = 1; fn(); } }
+      }, { rootMargin: '400px 0px' });
+      io.observe(el);
+    }
+
+    function refreshBrandPreview(firstLook) {
+      document.getElementById('lpe-brands-preview').textContent = 'Checking approved guests…';
+      google.script.run
+        .withSuccessHandler(function(p) {
+          if (STATE.data && STATE.data.settings) STATE.data.settings.brandPreview = p;
+          STATE.lastBrandPreview = p;
+          FEATURED = null; // re-read picks from the server's answer
+          renderBrandPreview(p);
+        })
+        .withFailureHandler(function(err) { document.getElementById('lpe-brands-preview').textContent = 'Could not load: ' + err.message; })
+        .previewLpBrandsForRow(STATE.eventRow, !!firstLook);
+    }
+
+    function saveSken() {
+      var ta = document.getElementById('lpe-sken');
+      if (!confirm('This paragraph appears on every landing page. Save it for all events?')) return;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (res && res.success) { markFieldClean(ta); showToast('Saved for all landing pages'); }
+          else showToast('Not saved: ' + (res && res.error ? res.error : 'unknown'), true);
+        })
+        .withFailureHandler(function(err) { showToast('Not saved: ' + err.message, true); })
+        .saveLpAboutSken(ta.value || '');
+    }
+
+    var PREVIEW_MODE = 'live';
+
+    function fieldVal(id, fallback) {
+      var el = document.getElementById(id);
+      if (el && typeof el.value === 'string') return el.value;
+      return fallback || '';
+    }
+
+    function renderPublishControls() {
+      var d = STATE.data || {};
+      var status = (d.lpStatus === 'draft') ? 'draft' : 'published';
+      var draftBtn = document.getElementById('lpe-status-draft');
+      var liveBtn = document.getElementById('lpe-status-live');
+      if (draftBtn) draftBtn.classList.toggle('is-on', status === 'draft');
+      if (liveBtn) liveBtn.classList.toggle('is-on', status === 'published');
+    }
+
+    function paintLivePreview() {
+      var box = document.getElementById('lpe-live-preview');
+      if (!box) return;
+      var d = STATE.data || {};
+      var headline = fieldVal('lpe-b-externalEventName', d.externalEventName || d.eventName || 'Untitled');
+      var topic = fieldVal('lpe-b-eventTopic', d.eventTopic || '');
+      var date = fieldVal('lpe-b-eventDate', d.eventDate || '');
+      var city = fieldVal('lpe-b-city', d.city || '');
+      var venue = fieldVal('lpe-b-venue', d.venue || '');
+      var about = fieldVal('lpe-about-event', d.aboutEvent || '');
+      var host = fieldVal('lpe-b-host', d.host || '');
+      var sponsors = fieldVal('lpe-b-sponsors', d.sponsors || '');
+      var meta = [date, city, venue].filter(Boolean).join(' · ');
+      var credit = [];
+      if (sponsors && !/^(tbd|tba|none|n\/?a|storm king)$/i.test(sponsors)) credit.push('Sponsored by ' + sponsors);
+      if (host) credit.push('Host ' + host);
+      var draft = (d.lpStatus === 'draft') ? '<div class="lp-draft">Draft. The public link stays hidden until you publish.</div>' : '';
+      var sponsorBlocks = '';
+      var areas = document.querySelectorAll('#lpe-sponsor-list textarea');
+      for (var i = 0; i < areas.length; i++) {
+        if (!areas[i].value) continue;
+        sponsorBlocks += '<p class="lp-about" style="margin-top:12px">' + esc(areas[i].value) + '</p>';
+      }
+      box.innerHTML = draft +
+        '<h3>' + esc(headline || 'Untitled') + '</h3>' +
+        (topic ? '<p class="lp-meta">' + esc(topic) + '</p>' : '') +
+        (meta ? '<p class="lp-meta">' + esc(meta) + '</p>' : '') +
+        (credit.length ? '<p class="lp-meta">' + esc(credit.join(' · ')) + '</p>' : '') +
+        '<div class="lp-about">' + esc(about || 'About copy shows here as you type.') + '</div>' +
+        sponsorBlocks +
+        '<div class="lp-cta">' + esc(d.ctaLabel || 'Request a Seat') + '</div>' +
+        '<p class="lp-meta" style="margin-top:8px">' + esc(d.ctaTension || 'Small group by design') + '</p>';
+    }
+
+    function scheduleLivePreview() { paintLivePreview(); }
+
+    function savedPreviewUrl() {
+      var d = STATE.data || {};
+      var base = (STATE.variant === 'b' ? (d.previewUrl || d.landingUrlB) : (d.previewUrl || d.landingUrlA)) || '';
+      if (!base) return '';
+      if (d.lpStatus === 'draft' && d.lpPreviewToken && base.indexOf('preview=') === -1) {
+        base += (base.indexOf('?') === -1 ? '?' : '&') + 'preview=' + encodeURIComponent(d.lpPreviewToken);
+      }
+      return base;
+    }
+
+    function setPreviewMode(mode) {
+      PREVIEW_MODE = mode === 'saved' ? 'saved' : 'live';
+      var live = document.getElementById('lpe-live-preview');
+      var frame = document.getElementById('lpe-saved-frame');
+      var liveBtn = document.getElementById('lpe-prev-live');
+      var savedBtn = document.getElementById('lpe-prev-saved');
+      if (live) live.hidden = PREVIEW_MODE !== 'live';
+      if (frame) frame.hidden = PREVIEW_MODE !== 'saved';
+      if (liveBtn) liveBtn.classList.toggle('is-on', PREVIEW_MODE === 'live');
+      if (savedBtn) savedBtn.classList.toggle('is-on', PREVIEW_MODE === 'saved');
+      if (PREVIEW_MODE === 'saved') refreshSavedPreview();
+    }
+
+    function refreshSavedPreview() {
+      if (PREVIEW_MODE !== 'saved') return;
+      var frame = document.getElementById('lpe-saved-frame');
+      var url = savedPreviewUrl();
+      if (!frame || !url) return;
+      var bust = (url.indexOf('?') === -1 ? '?' : '&') + 'pb=' + Date.now();
+      if (frame.getAttribute('data-base') !== url) frame.setAttribute('data-base', url);
+      frame.src = url + bust;
+    }
+
+    function setPublishStatus(status) {
+      if (!STATE.eventRow) return;
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.success) { showToast((res && res.error) || 'Could not update status', true); return; }
+          if (STATE.data) {
+            STATE.data.lpStatus = res.lpStatus;
+            STATE.data.lpPreviewToken = res.lpPreviewToken || STATE.data.lpPreviewToken;
+            if (res.previewUrl) STATE.data.previewUrl = res.previewUrl;
+            if (res.publicUrl && STATE.variant !== 'b') STATE.data.publicLandingUrl = res.publicUrl;
+          }
+          renderPublishControls();
+          paintLivePreview();
+          refreshSavedPreview();
+          showToast(res.lpStatus === 'draft' ? 'Saved as a draft. Public link is hidden.' : 'Published. The public link is live.');
+          loadPreLaunchQa();
+        })
+        .withFailureHandler(function(err) { showToast('Could not update status: ' + err.message, true); })
+        .setLandingPublishStatus(STATE.eventRow, status);
+    }
+
+    function copyPreviewLink() {
+      var d = STATE.data || {};
+      var url = (d.lpStatus === 'draft') ? (d.previewUrl || savedPreviewUrl()) : (d.publicLandingUrl || d.landingUrlA || '');
+      if (!url) { showToast('No preview link yet.', true); return; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function() {
+          showToast(d.lpStatus === 'draft' ? 'Draft preview link copied' : 'Public link copied');
+        }, function() { showToast(url); });
+      } else {
+        showToast(url);
+      }
+    }
+
+    function exportLandingDoc() {
+      if (!STATE.eventRow) return;
+      showToast('Exporting Google Doc…');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          if (!res || !res.success) { showToast((res && res.error) || 'Export failed', true); return; }
+          var btn = document.getElementById('lpe-doc-btn');
+          if (btn && res.docUrl) { btn.href = res.docUrl; btn.style.display = ''; }
+          showToast(res.created ? 'Google Doc created' : 'Google Doc updated');
+        })
+        .withFailureHandler(function(err) { showToast('Export failed: ' + err.message, true); })
+        .exportLandingPageDoc(STATE.eventRow, STATE.variant);
+    }
+
+    function toggleQaSummary() {
+      var box = document.getElementById('lpe-qa-summary');
+      if (!box) return;
+      box.hidden = !box.hidden;
+    }
+
+    function loadPreLaunchQa() {
+      var badge = document.getElementById('lpe-qa-badge');
+      var d = STATE.data;
+      if (!badge || !d || !d.eventName) return;
+      badge.textContent = 'QA…';
+      badge.className = 'lpe-qa';
+      google.script.run
+        .withSuccessHandler(function(res) {
+          var box = document.getElementById('lpe-qa-summary');
+          if (!res || res.success === false) {
+            badge.textContent = 'QA';
+            if (box) box.innerHTML = '<ul><li>' + esc((res && res.error) || 'QA did not run') + '</li></ul>';
+            return;
+          }
+          var status = res.status || 'PASS';
+          badge.textContent = 'QA ' + status;
+          badge.className = 'lpe-qa ' + (status === 'FAIL' ? 'is-fail' : (status === 'WARN' ? 'is-warn' : 'is-pass'));
+          var findings = res.findings || [];
+          if (!box) return;
+          if (!findings.length) {
+            box.innerHTML = '<ul><li>All pre-launch checks passed.</li></ul>';
+            return;
+          }
+          box.innerHTML = '<ul>' + findings.slice(0, 8).map(function(f) {
+            return '<li><strong>' + esc(f.severity) + '</strong> · ' + esc(f.message) + '</li>';
+          }).join('') + '</ul>';
+        })
+        .withFailureHandler(function(err) {
+          badge.textContent = 'QA';
+          badge.className = 'lpe-qa is-fail';
+        })
+        .runPreLaunchQA(d.eventName, { checkDocs: false });
+    }
+
+    function init() {
+      render();
+      loadPreLaunchQa();
+      var editorCol = document.querySelector('.lpe-content');
+      if (editorCol) {
+        editorCol.addEventListener('input', scheduleLivePreview);
+        editorCol.addEventListener('change', scheduleLivePreview);
+      }
+      if (STATE.data && STATE.data.settings) whenVisible('lpe-card-refs', loadRefLinks); else { var rc = document.getElementById('lpe-card-refs'); if (rc) rc.style.display = 'none'; }
+
+      bindImageUpload('lpe-venue-image-input', 'lpe-venue-image-drop', 'venueImageUrl');
+      document.getElementById('lpe-gallery-input').addEventListener('change', function(ev) { uploadGalleryFiles(ev.target.files); });
+      bindImageUpload('lpe-host-headshot-input', 'lpe-host-headshot-drop', 'hostHeadshotUrl');
+      bindImageUpload('lpe-moderator-headshot-input', 'lpe-moderator-headshot-drop', 'moderatorHeadshotUrl');
+      bindSponsorUpload();
+      bindBioPdfUpload();
+
+      // Esc closes the bio modal
+      document.addEventListener('keydown', function(ev) {
+        if (ev.key === 'Escape' && document.getElementById('lpe-bio-modal').classList.contains('is-open')) {
+          closeBioModal();
+        }
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', init);
+    } else {
+      init();
+    }
+  </script>
+
+</body>
+</html>

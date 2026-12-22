@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <?!= include_('BrandStyles') ?>
+  <style>
+    /* ── Page-specific overrides on top of BrandStyles ── */
+    body.sken {
+      padding: 0;
+      min-height: 100vh;
+    }
+
+    /* Hero header — matches FaceBookShare exactly so the two pages feel like siblings */
+    .hero {
+      background: var(--sken-green-deep);
+      padding: 16px 40px 44px; color: var(--sken-white); text-align: center;
+    }
+    .hero-label {
+      display: inline-block; padding: 7px 24px; border-radius: 999px;
+      background: rgba(255,255,255,0.15); font-size: 15px; font-weight: 600;
+      letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 24px;
+      color: var(--sken-cream);
+    }
+    .hero h1 {
+      font-family: var(--sken-font-serif);
+      font-size: 34px; font-weight: 400; letter-spacing: -0.01em;
+      margin-bottom: 16px; line-height: 1.2; max-width: 700px;
+      margin-left: auto; margin-right: auto; word-wrap: break-word;
+      color: var(--sken-white);
+    }
+    .hero-sponsor {
+      font-size: 25px; opacity: 0.92; font-weight: 400; margin-top: 8px;
+      color: var(--sken-cream);
+      line-height: 1.3;
+    }
+    .hero-sponsor strong {
+      font-weight: 600; opacity: 1;
+    }
+    .hero-date {
+      font-size: 17px; opacity: 0.82; margin-top: 10px; font-weight: 500;
+      color: var(--sken-cream);
+    }
+
+    /* Form card — sits fully below the hero on cream */
+    .form-container {
+      max-width: 560px; margin: 32px auto 40px;
+      background: var(--sken-white);
+      border-radius: var(--sken-radius);
+      box-shadow: var(--sken-shadow-md);
+      padding: 32px;
+    }
+    .form-description {
+      font-size: 14px; line-height: 1.6; color: var(--sken-text-mid);
+      margin-bottom: 28px; padding-bottom: 20px;
+      border-bottom: 1px solid var(--sken-cream);
+    }
+
+    /* CV59: review notice shown only when the event runs the approval flow.
+       Sets the expectation BEFORE the click, which is most of what makes the
+       pending state read as intentional rather than broken. */
+    .review-notice {
+      font-size: 13px; line-height: 1.55; color: var(--sken-text-mid);
+      background: var(--sken-cream); border-left: 3px solid var(--sken-green-mid);
+      border-radius: 10px; padding: 12px 14px; margin-bottom: 24px;
+    }
+
+    /* Form fields */
+    .form-group { margin-bottom: 20px; }
+    .form-label {
+      display: block; font-size: 13px; font-weight: 600; color: var(--sken-green-deep);
+      margin-bottom: 6px;
+      font-family: var(--sken-font-sans);
+    }
+    .form-label .req { color: #dc2626; margin-left: 2px; }
+    .form-input, .form-textarea, .form-select {
+      width: 100%; padding: 12px 14px;
+      border: 1.5px solid var(--sken-sage); border-radius: 10px;
+      font-size: 14px; font-family: var(--sken-font-sans); color: var(--sken-text-dark);
+      background: var(--sken-white); transition: border-color 0.2s, box-shadow 0.2s;
+      outline: none;
+    }
+    .form-input:focus, .form-textarea:focus, .form-select:focus {
+      border-color: var(--sken-green-deep);
+      box-shadow: 0 0 0 3px rgba(36, 77, 72, 0.15);
+    }
+    .form-input.error, .form-textarea.error, .form-select.error {
+      border-color: #dc2626;
+    }
+    .form-textarea { resize: vertical; min-height: 80px; }
+    .form-error { font-size: 12px; color: #dc2626; margin-top: 4px; display: none; }
+
+    /* Scale (1-5) */
+    .scale-group { margin-bottom: 20px; }
+    .scale-labels {
+      display: flex; justify-content: space-between; font-size: 11px;
+      color: var(--sken-text-mid); margin-bottom: 8px;
+    }
+    .scale-options {
+      display: flex; gap: 0; justify-content: center;
+    }
+    .scale-option {
+      flex: 1; text-align: center;
+    }
+    .scale-option input { display: none; }
+    .scale-option label {
+      display: block; padding: 12px 0; cursor: pointer;
+      font-size: 14px; font-weight: 600; color: var(--sken-text-mid);
+      border: 1.5px solid var(--sken-sage); background: var(--sken-white);
+      transition: all 0.2s;
+      font-family: var(--sken-font-sans);
+    }
+    .scale-option:first-child label { border-radius: 10px 0 0 10px; }
+    .scale-option:last-child label { border-radius: 0 10px 10px 0; }
+    .scale-option + .scale-option label { border-left: none; }
+    .scale-option input:checked + label {
+      background: var(--sken-green-deep); color: var(--sken-white); border-color: var(--sken-green-deep);
+    }
+    .scale-option input:checked + label + .scale-option label { border-left-color: var(--sken-green-deep); }
+
+    /* Submit button — flat green, matches .sken-btn aesthetic */
+    .submit-btn {
+      width: 100%; padding: 14px 24px;
+      background: var(--sken-green-deep);
+      color: var(--sken-white); border: none; border-radius: var(--sken-radius);
+      font-size: 15px; font-weight: 600; cursor: pointer;
+      font-family: var(--sken-font-sans); letter-spacing: 0.01em;
+      transition: background 0.15s ease, transform 0.1s ease;
+      margin-top: 8px;
+    }
+    .submit-btn:hover { background: var(--sken-green-mid); }
+    .submit-btn:active { transform: translateY(1px); }
+    .submit-btn:disabled {
+      opacity: 0.6; cursor: not-allowed; transform: none;
+    }
+    .submit-error {
+      margin-top: 12px; padding: 12px 16px;
+      background: var(--sken-cream); border: 1px solid var(--sken-sage);
+      border-radius: 10px; color: #991b1b; font-size: 13px;
+      display: none;
+    }
+
+    /* Load-failure state. Branded rather than a bare console error, because
+       this is a guest-facing page and a blank card reads as broken. */
+    .load-error {
+      text-align: center; padding: 32px 12px;
+    }
+    .load-error h2 {
+      font-family: var(--sken-font-serif);
+      font-size: 22px; font-weight: 400; color: var(--sken-green-deep);
+      margin-bottom: 10px;
+    }
+    .load-error p { font-size: 14px; color: var(--sken-text-mid); line-height: 1.6; }
+    .load-error a { color: var(--sken-green-deep); }
+
+    /* Confirmation screen — hero stays visible, this card replaces the form card */
+    .confirmation {
+      text-align: center; padding: 24px 12px 16px;
+    }
+    .confirmation .checkmark {
+      width: 64px; height: 64px; border-radius: 50%;
+      background: var(--sken-green-deep);
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 20px;
+    }
+    .confirmation .checkmark svg { width: 32px; height: 32px; }
+    .confirmation h2 {
+      font-family: var(--sken-font-serif);
+      font-size: 26px; font-weight: 400; color: var(--sken-green-deep);
+      margin-bottom: 12px; letter-spacing: -0.01em;
+    }
+    .confirmation p {
+      font-size: 14px; color: var(--sken-text-mid); line-height: 1.6;
+    }
+    .confirmation .event-summary {
+      margin-top: 20px; padding: 16px;
+      background: var(--sken-cream); border-radius: 10px;
+      font-size: 13px; color: var(--sken-text-dark);
+      border-left: 3px solid var(--sken-green-mid);
+      text-align: left;
+    }
+    .confirmation .contact-line {
+      margin-top: 18px; font-size: 13px; color: var(--sken-text-mid);
+    }
+    .confirmation .contact-line a { color: var(--sken-green-deep); }
+
+    /* Spinner inside submit button */
+    .spinner {
+      display: inline-block; width: 18px; height: 18px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: var(--sken-white); border-radius: 50%;
+      animation: spin 0.6s linear infinite;
+      vertical-align: middle; margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Skeleton shimmer for cold-start (matches FaceBookShare's idiom) */
+    .skeleton-bar { height: 14px; border-radius: 8px; background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.12) 50%, rgba(255,255,255,0.06) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; margin-bottom: 10px; }
+    .skeleton-bar.wide { width: 70%; margin: 0 auto 10px; }
+    .skeleton-bar.medium { width: 50%; margin: 0 auto 10px; }
+    .skeleton-bar.narrow { width: 30%; margin: 0 auto 24px; }
+    .skeleton-line { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--sken-cream) 25%, var(--sken-sage) 50%, var(--sken-cream) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; margin-bottom: 14px; }
+    .skeleton-field { margin-bottom: 20px; }
+    .skeleton-field .skeleton-label { height: 10px; width: 30%; border-radius: 5px; background: linear-gradient(90deg, var(--sken-cream) 25%, var(--sken-sage) 50%, var(--sken-cream) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; margin-bottom: 8px; }
+    .skeleton-field .skeleton-input { height: 42px; border-radius: 10px; background: linear-gradient(90deg, var(--sken-cream) 25%, var(--sken-sage) 50%, var(--sken-cream) 75%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    /* Responsive */
+    @media (max-width: 640px) {
+      .hero { padding: 12px 20px 32px; }
+      .hero h1 { font-size: 24px; }
+      .hero-sponsor { font-size: 22px; }
+      .hero-date { font-size: 16px; }
+      .form-container { margin: 20px 12px 24px; padding: 24px 20px; }
+    }
+
+    /* ── Accessibility ── */
+    button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--sken-green-deep);
+      outline-offset: 2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body class="sken">
+
+  <?!= include_('BrandHeader') ?>
+
+  <!-- Hero — JS overwrites innerHTML once FORM_DATA is consumed.
+       Skeleton bars paint immediately during GAS cold start. -->
+  <div class="hero" id="hero">
+    <div class="skeleton-bar narrow" style="margin:0 auto 20px;width:80px;height:22px;border-radius:20px"></div>
+    <div class="skeleton-bar wide" style="height:28px;margin-bottom:12px"></div>
+    <div class="skeleton-bar medium" style="height:14px;margin-bottom:8px"></div>
+    <div class="skeleton-bar narrow" style="height:12px"></div>
+  </div>
+
+  <!-- Form card — JS overwrites innerHTML once questions are rendered.
+       Skeleton form fields paint immediately during GAS cold start. -->
+  <div class="form-container" id="formContainer">
+    <div class="skeleton-field"><div class="skeleton-label"></div><div class="skeleton-input"></div></div>
+    <div class="skeleton-field"><div class="skeleton-label"></div><div class="skeleton-input"></div></div>
+    <div class="skeleton-field"><div class="skeleton-label"></div><div class="skeleton-input"></div></div>
+    <div class="skeleton-field"><div class="skeleton-label"></div><div class="skeleton-input"></div></div>
+  </div>
+
+  <?!= include_('BrandFooter') ?>
+
+<script>
+// CV77: "America/Los_Angeles" → "PT" for the details line.
+function friendlyTz(tz) {
+  var map = { 'America/New_York': 'ET', 'America/Detroit': 'ET', 'America/Chicago': 'CT', 'America/Denver': 'MT', 'America/Phoenix': 'MT',
+    'America/Los_Angeles': 'PT', 'America/Anchorage': 'AKT', 'Pacific/Honolulu': 'HT', 'Europe/London': 'UK time' };
+  tz = String(tz || '').trim();
+  if (map[tz]) return map[tz];
+  return tz.indexOf('/') > -1 ? tz.split('/').pop().replace(/_/g, ' ') + ' time' : tz;
+}
+// ════════════════════════════════════════════════════════════════════════
+// SERVER-INJECTED DATA
+//
+// CV59 rev 2 — HARDENED INJECTION. Read this before changing these lines.
+//
+// NOTE ON THIS COMMENT: the examples below have a space inserted after the
+// opening angle bracket, so they read "< ?!=" instead of the real syntax.
+// That is deliberate.
+// Apps Script's template parser scans the WHOLE file for scriptlets and does
+// not care that it is inside a JavaScript comment, so writing the real syntax
+// here would inject the entire JSON payload into this comment as live output.
+//
+// The old pattern was:
+//     var FORM_DATA = < ?!= injectedData ? >;
+// an UNQUOTED scriptlet. That works right up until the scriptlet isn't
+// evaluated, at which point the browser receives the literal text
+//     var FORM_DATA = < ?!= injectedData ? >;
+// and throws "Uncaught SyntaxError: Unexpected token '<'". Because that's a
+// PARSE error, not a runtime error, it kills the entire <script> block before
+// a single line executes — no try/catch anywhere in the file can catch it, so
+// the page renders as a permanently shimmering skeleton with a console error
+// and no explanation.
+//
+// A scriptlet reaches the browser unevaluated whenever the file is served
+// through include_() (which calls getContent() and does NOT process
+// scriptlets) rather than createTemplateFromFile().evaluate(), or when this
+// file's content has been pasted INSIDE another file's <script> block.
+//
+// The fix: the payload now arrives inside a QUOTED string literal, so the
+// script always parses no matter what the server emitted, and JSON.parse runs
+// at runtime where a try/catch can actually catch it. Worst case the guest
+// sees a branded "couldn't load" card instead of a broken page.
+//
+// This requires the server to emit single-quote-safe JSON — see
+// safeJsonQuoted_() in Code.gs. Do NOT switch this back to
+// safeJsonStringify_(), which is built for the unquoted pattern.
+// ════════════════════════════════════════════════════════════════════════
+var FORM_DATA_RAW = '<?!= injectedData ?>';
+var EVENT_ID = '<?!= injectedEventId ?>';
+var TOKEN = '<?!= injectedToken ?>';
+
+var FORM_DATA = null;
+try {
+  FORM_DATA = JSON.parse(FORM_DATA_RAW);
+} catch (parseErr) {
+  FORM_DATA = null;
+  if (window.console && console.error) {
+    // Distinguish the two failure modes, because the fixes are different.
+    // Sentinel built by concatenation on purpose: a literal '<' + '?' in this
+    // file would be read by Apps Script's template parser as the start of a
+    // scriptlet with no closing '?>', which breaks evaluate() for the whole
+    // page. Never write those two characters adjacent anywhere in this file
+    // except in a real, closed scriptlet.
+    var SCRIPTLET_MARK = '<' + '?';
+    if (FORM_DATA_RAW && FORM_DATA_RAW.indexOf(SCRIPTLET_MARK) !== -1) {
+      console.error('RSVP form: the template scriptlet was not evaluated. This page ' +
+        'must be served via createTemplateFromFile("RSVPForm").evaluate() in doGet — ' +
+        'not via include_(), and this file\'s content must not be nested inside ' +
+        'another file. Raw value: ' + FORM_DATA_RAW.substring(0, 120));
+    } else {
+      console.error('RSVP form: could not parse the injected payload. ' + parseErr.message);
+    }
+  }
+}
+
+// Contact address for the "questions in the meantime" line. Mirrors
+// CONFIG.CONFIRMATION_CONTACT_EMAIL; kept as a literal so the page renders
+// without another server round trip.
+var CONTACT_EMAIL = 'kristen@stormkingconsulting.co';
+
+function escHTML(s) {
+  var d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  var d = new Date(dateStr + 'T12:00:00');
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+// CV59: does this event run the approval flow? Server resolves Config Col AQ
+// plus the Event Type default and hands us a boolean, so the page never has to
+// know the precedence rules.
+function requiresApproval() {
+  return !!(FORM_DATA && FORM_DATA.requiresApproval);
+}
+
+function init() {
+  if (!FORM_DATA) {
+    // Branded failure card rather than a blank shimmer. The guest gets a way
+    // forward; the diagnostic detail is in the console above.
+    document.getElementById('formContainer').innerHTML =
+      '<div class="load-error">' +
+        '<h2>We couldn\'t load this form</h2>' +
+        '<p>Something went wrong on our end. Please try the link again, or email ' +
+        '<a href="mailto:' + CONTACT_EMAIL + '">' + CONTACT_EMAIL + '</a> ' +
+        'and we\'ll get you registered.</p>' +
+      '</div>';
+    // Clear the hero skeleton too, so the page doesn't sit there shimmering
+    // as though it were still loading.
+    var hero = document.getElementById('hero');
+    if (hero) {
+      hero.innerHTML = '<div class="hero-label">Storm King Exec Network</div>';
+    }
+    return;
+  }
+
+  renderHero();
+  renderForm();
+}
+
+function renderHero() {
+  var d = FORM_DATA;
+
+  // Title: prefer External Event Name, fall back to Event Name
+  var title = '';
+  if (d.externalEventName) {
+    title = d.externalEventName;
+  } else if (d.eventTopic) {
+    title = d.eventTopic;
+  } else if (d.eventName) {
+    title = d.eventName;
+  } else {
+    title = 'Event';
+  }
+
+  // Sponsor line — server-built 4-case host/sponsor string (escaped on render below)
+  var sponsorLine = d.hostSponsorLine || '';
+
+  // Venue line (restaurant/space name — skip if Virtual)
+  var venueLine = '';
+  if (d.venue && d.venue !== 'Virtual') {
+    venueLine = d.venue;
+  }
+
+  // Details line: date + time (with timezone) + city/location
+  var detailParts = [];
+  if (d.eventDate) detailParts.push(formatDate(d.eventDate));
+  var timePart = d.timeDisplay || '';
+  if (timePart && d.timezone) timePart += ' ' + friendlyTz(d.timezone);
+  if (timePart) detailParts.push(timePart);
+  if (d.venue === 'Virtual') {
+    detailParts.push('Virtual (Google Meet)');
+  } else if (d.city) {
+    detailParts.push(d.city);
+  }
+  var detailsLine = detailParts.join(' · ');
+
+  var heroHTML = '<div class="hero-label">You\'re Invited</div>';
+  heroHTML += '<h1>' + escHTML(title) + '</h1>';
+  if (sponsorLine) heroHTML += '<div class="hero-sponsor">' + escHTML(sponsorLine) + '</div>';
+  if (venueLine) heroHTML += '<div class="hero-date">' + escHTML(venueLine) + '</div>';
+  if (detailsLine) heroHTML += '<div class="hero-date">' + escHTML(detailsLine) + '</div>';
+
+  document.getElementById('hero').innerHTML = heroHTML;
+}
+
+function renderForm() {
+  var d = FORM_DATA;
+  var questions = d.questions || [];
+
+  var html = '';
+
+  // Form description
+  if (d.formDescription) {
+    html += '<div class="form-description">' + escHTML(d.formDescription) + '</div>';
+  }
+
+  // CV59: expectation-setting notice for approval-flow events.
+  if (requiresApproval()) {
+    html += '<div class="review-notice">We keep these rooms small and balanced, so one of us ' +
+      'reviews every request personally. You\'ll hear back within a couple of business days, ' +
+      'and the calendar invite follows once you\'re confirmed.</div>';
+  }
+
+  // Render each question
+  for (var i = 0; i < questions.length; i++) {
+    var q = questions[i];
+    var fieldId = 'field-' + i;
+    var reqSpan = q.required ? '<span class="req">*</span>' : '';
+
+    html += '<div class="form-group">';
+    html += '<label class="form-label" for="' + fieldId + '">' + escHTML(q.label) + reqSpan + '</label>';
+
+    switch (q.type) {
+      case 'email':
+        html += '<input class="form-input" type="email" id="' + fieldId + '" data-label="' + escHTML(q.label).replace(/"/g, '&quot;') + '" data-required="' + (q.required ? '1' : '0') + '" data-email="' + (q.isCalendarEmail ? '1' : '0') + '" placeholder="you@company.com">';
+        break;
+
+      case 'textarea':
+        html += '<textarea class="form-textarea" id="' + fieldId + '" data-label="' + escHTML(q.label).replace(/"/g, '&quot;') + '" data-required="' + (q.required ? '1' : '0') + '" rows="3"></textarea>';
+        break;
+
+      case 'select':
+        html += '<select class="form-select" id="' + fieldId + '" data-label="' + escHTML(q.label).replace(/"/g, '&quot;') + '" data-required="' + (q.required ? '1' : '0') + '">';
+        html += '<option value="">Select...</option>';
+        if (q.options) {
+          for (var o = 0; o < q.options.length; o++) {
+            html += '<option value="' + escHTML(q.options[o]) + '">' + escHTML(q.options[o]) + '</option>';
+          }
+        }
+        html += '</select>';
+        break;
+
+      case 'scale':
+        var low = (q.scaleLabels && q.scaleLabels.low) || 'Not at All';
+        var high = (q.scaleLabels && q.scaleLabels.high) || 'Very Confident';
+        html += '<div class="scale-group">';
+        html += '<div class="scale-labels"><span>' + escHTML(low) + '</span><span>' + escHTML(high) + '</span></div>';
+        html += '<div class="scale-options" id="' + fieldId + '" data-label="' + escHTML(q.label).replace(/"/g, '&quot;') + '" data-required="' + (q.required ? '1' : '0') + '">';
+        for (var s = 1; s <= 5; s++) {
+          html += '<div class="scale-option">' +
+            '<input type="radio" name="scale-' + i + '" id="scale-' + i + '-' + s + '" value="' + s + '">' +
+            '<label for="scale-' + i + '-' + s + '">' + s + '</label>' +
+          '</div>';
+        }
+        html += '</div></div>';
+        break;
+
+      default: // text
+        html += '<input class="form-input" type="text" id="' + fieldId + '" data-label="' + escHTML(q.label).replace(/"/g, '&quot;') + '" data-required="' + (q.required ? '1' : '0') + '">';
+    }
+
+    html += '<div class="form-error" id="error-' + i + '"></div>';
+    html += '</div>';
+  }
+
+  // CV59: the label has to match what the click actually does. On an
+  // approval-flow event a submission is a request against a curated guest
+  // list, not a granted seat — same reasoning as the CV58 LP copy change.
+  // Non-approval events keep "Confirm RSVP" (the CV58 decision for this form).
+  var submitLabel = requiresApproval() ? 'Submit Request' : 'Confirm RSVP';
+  html += '<button class="submit-btn" id="submitBtn" onclick="handleSubmit()">' + submitLabel + '</button>';
+  html += '<div class="submit-error" id="submitError"></div>';
+
+  document.getElementById('formContainer').innerHTML = html;
+}
+
+function submitButtonLabel() {
+  return requiresApproval() ? 'Submit Request' : 'Confirm RSVP';
+}
+
+function handleSubmit() {
+  var questions = (FORM_DATA && FORM_DATA.questions) || [];
+  var answers = [];
+  var emailValue = '';
+  var hasError = false;
+
+  // Clear previous errors
+  for (var i = 0; i < questions.length; i++) {
+    var el = document.getElementById('field-' + i);
+    if (el) {
+      el.classList.remove('error');
+    }
+    var errEl = document.getElementById('error-' + i);
+    if (errEl) {
+      errEl.style.display = 'none';
+    }
+  }
+  document.getElementById('submitError').style.display = 'none';
+
+  // Collect and validate
+  for (var i = 0; i < questions.length; i++) {
+    var q = questions[i];
+    var el = document.getElementById('field-' + i);
+    var value = '';
+
+    if (q.type === 'scale') {
+      // Scale: get checked radio value
+      var checked = el ? el.querySelector('input:checked') : null;
+      value = checked ? checked.value : '';
+    } else {
+      value = el ? el.value.trim() : '';
+    }
+
+    // Validate required
+    if (q.required && !value) {
+      hasError = true;
+      if (el) el.classList.add('error');
+      var errEl = document.getElementById('error-' + i);
+      if (errEl) {
+        errEl.textContent = 'This field is required';
+        errEl.style.display = 'block';
+      }
+    }
+
+    // Validate email format
+    if (q.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+      hasError = true;
+      if (el) el.classList.add('error');
+      var errEl = document.getElementById('error-' + i);
+      if (errEl) {
+        errEl.textContent = 'Please enter a valid email address';
+        errEl.style.display = 'block';
+      }
+    }
+
+    // Track calendar email
+    if (q.isCalendarEmail && value) {
+      emailValue = value;
+    }
+
+    answers.push({ label: q.label, value: value });
+  }
+
+  if (hasError) return;
+
+  // Disable button, show spinner
+  var btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Submitting...';
+
+  var formData = {
+    answers: answers,
+    emailValue: emailValue
+  };
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (result && result.success) {
+        // CV59: the server tells us which card to show. 'pending' means the
+        // request is queued for review and NOTHING has been sent yet;
+        // 'confirmed' means the calendar invite is on its way. Defaulting to
+        // 'confirmed' keeps pre-CV59 behavior if an older Code.gs is deployed
+        // and returns a bare { success: true }.
+        if (result.status === 'pending') {
+          showPending();
+        } else {
+          showConfirmed();
+        }
+      } else {
+        btn.disabled = false;
+        btn.textContent = submitButtonLabel();
+        var errDiv = document.getElementById('submitError');
+        errDiv.textContent = (result && result.error) || 'An error occurred. Please try again.';
+        errDiv.style.display = 'block';
+      }
+    })
+    .withFailureHandler(function(err) {
+      btn.disabled = false;
+      btn.textContent = submitButtonLabel();
+      var errDiv = document.getElementById('submitError');
+      errDiv.textContent = 'An error occurred. Please try again.';
+      errDiv.style.display = 'block';
+    })
+    .submitRSVP(EVENT_ID, TOKEN, formData);
+}
+
+/**
+ * Read the guest's first name and email back off the still-mounted form,
+ * before we replace the card. Shared by both result screens.
+ */
+function readSubmittedIdentity() {
+  var out = { firstName: '', email: '' };
+  var questions = (FORM_DATA && FORM_DATA.questions) || [];
+  for (var i = 0; i < questions.length; i++) {
+    var el = document.getElementById('field-' + i);
+    if (!el) continue;
+    var lbl = String(questions[i].label || '');
+    // CV78: one-box name gives its first word.
+    if (/first\s*(and|&)\s*last|name tag|^full name$/i.test(lbl)) {
+      if (!out.firstName) out.firstName = el.value.trim().split(/\s+/)[0] || '';
+    } else if (lbl.toLowerCase().indexOf('first name') > -1) {
+      out.firstName = el.value.trim();
+    }
+    if (questions[i].isCalendarEmail) {
+      out.email = el.value.trim();
+    }
+  }
+  return out;
+}
+
+/** Event date / time / venue summary block, shared by both result screens. */
+function eventSummaryHTML() {
+  var d = FORM_DATA || {};
+  var detailParts = [];
+  if (d.eventDate) detailParts.push(formatDate(d.eventDate));
+  var t = d.timeDisplay || '';
+  if (t && d.timezone) t += ' ' + friendlyTz(d.timezone);
+  if (t) detailParts.push(t);
+  if (d.venue) detailParts.push(d.venue === 'Virtual' ? 'Virtual (Google Meet)' : d.venue);
+
+  return '<div class="event-summary">' +
+    '<strong>' + escHTML(d.eventName) + '</strong><br>' +
+    escHTML(detailParts.join(' | ')) +
+    '</div>';
+}
+
+/**
+ * CV59: pending state. Clock icon, no calendar language, and an explicit
+ * "a person is reviewing this" line. The old single confirmation card told
+ * everyone they were confirmed and on the calendar the moment they hit submit,
+ * which is exactly the promise this flow stops making.
+ */
+function showPending() {
+  var who = readSubmittedIdentity();
+
+  document.getElementById('formContainer').innerHTML =
+    '<div class="confirmation">' +
+      '<div class="checkmark">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
+          '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>' +
+        '</svg>' +
+      '</div>' +
+      '<h2>Request received' + (who.firstName ? ', ' + escHTML(who.firstName) : '') + '</h2>' +
+      '<p>Thanks for asking for a seat. We keep these rooms small and balanced, so one of us ' +
+      'reviews every request personally. You\'ll hear back within a couple of business days' +
+      (who.email ? ' at <strong>' + escHTML(who.email) + '</strong>' : '') +
+      ', and the calendar invite follows once you\'re confirmed.</p>' +
+      eventSummaryHTML() +
+      '<div class="contact-line">Questions in the meantime? Email ' +
+      '<a href="mailto:' + CONTACT_EMAIL + '">' + CONTACT_EMAIL + '</a>.</div>' +
+    '</div>';
+}
+
+/**
+ * Confirmed state — the guest is in the room and the invite is out.
+ * CV59: dropped the "reminder the day before" sentence (CV58 removed the same
+ * line from the LP; the app sends its reminder three business days out, not
+ * the day before, so the old copy was promising the wrong thing).
+ */
+function showConfirmed() {
+  var who = readSubmittedIdentity();
+
+  document.getElementById('formContainer').innerHTML =
+    '<div class="confirmation">' +
+      '<div class="checkmark">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' +
+          '<polyline points="20 6 9 17 4 12"/>' +
+        '</svg>' +
+      '</div>' +
+      '<h2>You\'re confirmed' + (who.firstName ? ', ' + escHTML(who.firstName) : '') + '!</h2>' +
+      '<p>Thank you for your RSVP!' +
+      (who.email ? ' A calendar invitation is on its way to <strong>' + escHTML(who.email) + '</strong>.' : '') +
+      '</p>' +
+      eventSummaryHTML() +
+      '<div class="contact-line">Need to make a change? Email ' +
+      '<a href="mailto:' + CONTACT_EMAIL + '">' + CONTACT_EMAIL + '</a>.</div>' +
+    '</div>';
+}
+
+// Start
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}
+</script>
+
+</body>
+</html>

@@ -1,0 +1,1792 @@
+<!--
+  LandingPage.html · last touched at CODE_VERSION 84 · "Requests open soon" while the event has no RSVP response sheet (d.rsvpOpen === false): no request form, no request CTAs. Before this the form showed and every submit failed with "not yet accepting RSVPs".
+  CODE_VERSION 74 · "Confirmed so far: leaders at" label (brand list screened to full-time brand-side leaders in LandingBrands.gs); partner share links: ?ref= is read via google.script.url and sent with the request (Referrals.gs).
+  CODE_VERSION 73 · Who-it's-for row, registration status (Waitlist / Closed), one merged "Confirmed so far" block in the hero, CTA before brands and hosts.
+  CODE_VERSION 72 · Website-brand redesign.
+
+  CV72 (Stan, 2026-10-23): rebuilt to match the stormkingconsulting.co redesign
+  (white header + full-colour logo, deep-green hero with a sage top rule,
+  Newsreader headings over Inter, pill buttons, white cards on #F3F4EE) and to
+  borrow the event-page patterns guests already know from Luma / Partiful:
+    - Icon detail rows (date, time, place) with a countdown chip and a
+      directions link, instead of the centred "ticket stub".
+    - "Hosted by" row with sponsor logos / host + moderator faces.
+    - "Confirmed: leaders at X, Y & more" chip in the hero (same treatment as
+      the event cards on the website) plus the full brand strip below it.
+    - Desktop: two columns, the request form sits in a sticky card on the
+      right. Phone: one column, CTA on the first screen, the form directly
+      after About the Event, and a bottom bar with the date + CTA.
+    - Form: browser autofill hints, First/Last name side by side, 16px fields.
+    - Pending confirmation: "what happens next" steps and hold-the-date links
+      (Google / Outlook). Confirmed RSVPs already get the real invite, so no
+      calendar links there.
+    - Past events: the form is replaced by an "this event has passed" note.
+    - About Storm King: "Join the network" / "Refer someone" like the website.
+  Data contract is unchanged: same LP_DATA fields from getLandingData_ (plus
+  CV71's rsvpBrands), same submitRSVP(eventId, token, formData) call.
+  BrandHeader / BrandFooter / BrandStyles are no longer included here (other
+  pages still use them); the LP carries its own header, footer and tokens.
+
+  Prior: CV71 · mobile pass + RSVP brand strip. CV36 · Phase 9 OG meta tags.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <!-- OG / Twitter unfurl metadata (CV36 Phase 9) — unchanged. -->
+  <?
+    var __ogParsed = {};
+    try { __ogParsed = JSON.parse(injectedData); } catch (__ogErr) { __ogParsed = {}; }
+    var __ogTitle = (__ogParsed && __ogParsed.ogTitle) || 'Storm King Event';
+    var __ogDesc  = (__ogParsed && __ogParsed.ogDescription) || '';
+    var __ogImage = (__ogParsed && __ogParsed.ogImage) || '';
+    var __ogUrl   = (__ogParsed && __ogParsed.ogUrl) || '';
+  ?>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="<?= __ogTitle ?>">
+  <meta property="og:description" content="<?= __ogDesc ?>">
+  <meta property="og:image" content="<?= __ogImage ?>">
+  <meta property="og:url" content="<?= __ogUrl ?>">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="<?= __ogTitle ?>">
+  <meta name="twitter:description" content="<?= __ogDesc ?>">
+  <meta name="twitter:image" content="<?= __ogImage ?>">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    /* ══════════ Tokens — lifted from the stormkingconsulting.co redesign ══════════ */
+    :root {
+      --sk-deep:        #17453F;  /* hero, footer, headings */
+      --sk-primary:     #225C53;  /* buttons, links */
+      --sk-sage:        #9CA77E;  /* top rules, accents */
+      --sk-sage-light:  #C3CEA4;  /* eyebrows + buttons on dark */
+      --sk-olive:       #6E7C4E;  /* eyebrows on white (4.5:1) */
+      --sk-olive-bg:    #5F6C40;  /* eyebrows on the off-white page (5.1:1) */
+      --sk-bg:          #F3F4EE;
+      --sk-card:        #FFFFFF;
+      --sk-line:        #DCE2D3;
+      --sk-line-soft:   #E4E8DC;
+      --sk-text:        #3B4746;
+      --sk-muted:       #5E6B69;
+      --sk-tint:        #E8F1EF;
+      --sk-on-dark:     #D3E3DF;
+      --sk-error:       #B31917;
+      --sk-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+      --sk-sans:  'Inter', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      --sk-radius: 16px;
+      --sk-pill: 30px;
+
+      /* Compatibility: older inline styles still reference the BrandStyles
+         names. Map them onto the website palette. */
+      --sken-green-deep: var(--sk-deep);
+      --sken-green-mid:  var(--sk-sage);
+      --sken-sage:       var(--sk-line);
+      --sken-cream:      var(--sk-bg);
+      --sken-white:      #fff;
+      --sken-text-dark:  var(--sk-text);
+      --sken-text-mid:   var(--sk-muted);
+      --sken-font-serif: var(--sk-serif);
+      --sken-font-sans:  var(--sk-sans);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--sk-bg);
+      color: var(--sk-text);
+      font-family: var(--sk-sans);
+      font-size: 16px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3 {
+      font-family: var(--sk-serif);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--sk-deep);
+      margin: 0;
+      font-optical-sizing: auto;
+    }
+    p { margin: 0; }
+    a { color: var(--sk-primary); }
+    a:hover { color: var(--sk-deep); }
+    img { max-width: 100%; }
+    .sk-wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+
+    .sk-eyebrow {
+      font-family: var(--sk-sans);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--sk-olive-bg);
+      margin: 0 0 12px;
+    }
+    .sk-card .sk-eyebrow, .sk-brands .sk-eyebrow { color: var(--sk-olive); }
+
+    .sk-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 48px;
+      padding: 14px 26px;
+      border-radius: var(--sk-pill);
+      border: 2px solid transparent;
+      background: var(--sk-primary);
+      color: #fff;
+      font-family: var(--sk-sans);
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1.2;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .15s ease, color .15s ease, transform .1s ease;
+    }
+    .sk-btn:hover { background: var(--sk-deep); color: #fff; }
+    .sk-btn:active { transform: translateY(1px); }
+    .sk-btn-light { background: var(--sk-sage-light); color: var(--sk-deep); }
+    .sk-btn-light:hover { background: #fff; color: var(--sk-deep); }
+    .sk-btn-ghost { background: transparent; border-color: var(--sk-sage-light); color: #fff; }
+    .sk-btn-ghost:hover { background: rgba(255,255,255,.08); color: #fff; }
+    .sk-btn-outline { background: #fff; border-color: var(--sk-line); color: var(--sk-primary); }
+    .sk-btn-outline:hover { border-color: var(--sk-primary); background: #fff; color: var(--sk-deep); }
+    .sk-btn[disabled] { opacity: .6; cursor: not-allowed; transform: none; }
+
+    .sk-icon { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* ══════════ Header (website: white, logo left, pill CTA right) ══════════ */
+    .sk-header { background: #fff; border-bottom: 1px solid var(--sk-line-soft); position: relative; z-index: 5; }
+    .sk-header .sk-wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; padding-bottom: 14px; }
+    .sk-header-logo { display: block; line-height: 0; }
+    .sk-header-logo img { width: 190px; height: auto; display: block; }
+    .sk-header-cta { min-height: 44px; padding: 10px 20px; font-size: 15px; }
+
+    /* ══════════ Hero ══════════ */
+    .sk-hero { background: var(--sk-deep); border-top: 4px solid var(--sk-sage); color: #fff; }
+    .sk-hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 56px;
+      align-items: center;
+      padding-top: 64px;
+      padding-bottom: 64px;
+    }
+    .sk-hero .sk-eyebrow { color: var(--sk-sage-light); margin-bottom: 16px; }
+    .sk-hero h1 {
+      color: #fff;
+      font-size: clamp(40px, 5.2vw, 62px);
+      line-height: 1.04;
+      letter-spacing: -1px;
+      margin-bottom: 16px;
+      overflow-wrap: break-word;
+    }
+    .sk-hero-sub {
+      font-size: 20px;
+      line-height: 1.5;
+      color: var(--sk-on-dark);
+      margin-bottom: 26px;
+      max-width: 600px;
+      white-space: pre-line; /* CV57: Col L line breaks still render */
+    }
+
+    /* Luma-style detail rows */
+    .sk-details { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 14px; }
+    .sk-detail { display: flex; gap: 14px; align-items: flex-start; }
+    .sk-detail-ico {
+      width: 44px; height: 44px; flex: none;
+      border-radius: 12px;
+      border: 1px solid rgba(195, 206, 164, .35);
+      background: rgba(255, 255, 255, .05);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--sk-sage-light);
+    }
+    .sk-detail-main { font-size: 17px; font-weight: 700; color: #fff; line-height: 1.3; padding-top: 2px; }
+    .sk-detail-sub { font-size: 15px; color: var(--sk-on-dark); line-height: 1.4; margin-top: 2px; }
+    .sk-detail a { color: #fff; text-decoration: underline; text-decoration-color: rgba(195, 206, 164, .6); text-underline-offset: 3px; }
+    .sk-detail a:hover { text-decoration-color: #fff; }
+    .sk-detail-sub a { color: var(--sk-on-dark); }
+    .sk-chip-count {
+      display: inline-block; margin-left: 8px; padding: 2px 10px; border-radius: 999px;
+      background: var(--sk-sage-light); color: var(--sk-deep);
+      font-size: 12px; font-weight: 800; letter-spacing: .3px; vertical-align: 2px;
+    }
+
+    /* Hosted-by row */
+    .sk-hosts { display: flex; align-items: center; gap: 14px; margin: 0 0 26px; }
+    .sk-avatars { display: flex; flex: none; }
+    .sk-avatar {
+      width: 44px; height: 44px; border-radius: 50%;
+      border: 2px solid var(--sk-deep);
+      background: #fff; overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--sk-serif); font-size: 18px; font-weight: 600; color: var(--sk-deep);
+    }
+    .sk-avatar + .sk-avatar { margin-left: -12px; }
+    .sk-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .sk-avatar.is-logo img { object-fit: contain; padding: 6px; }
+    .sk-hosts-text { font-size: 15px; line-height: 1.45; color: var(--sk-on-dark); }
+    .sk-hosts-text strong { color: #fff; font-weight: 700; }
+    .sk-hosts-text a { color: #fff; text-decoration: underline; text-decoration-color: rgba(195,206,164,.6); text-underline-offset: 3px; }
+
+    /* CV73: "Who it's for" row label */
+    .sk-detail-label { font-size: 12px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--sk-sage-light); margin-bottom: 2px; padding-top: 1px; }
+
+    /* CV73: one social-proof block — brand pills (replaces chip + band) */
+    .sk-going { margin: 0 0 24px; max-width: 620px; }
+    .sk-going-label { font-size: 12px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--sk-sage-light); margin-bottom: 10px; }
+    .sk-going-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+    .sk-going-list li {
+      font-family: var(--sk-serif); font-weight: 600; font-size: 17px; line-height: 1.2;
+      color: #fff; padding: 7px 14px; border-radius: 999px;
+      background: rgba(255, 255, 255, .07); border: 1px solid rgba(195, 206, 164, .35);
+      white-space: nowrap;
+    }
+    .sk-going-list li.is-more { font-family: var(--sk-sans); font-size: 14px; font-weight: 700; color: var(--sk-sage-light); background: transparent; }
+
+    /* CV73: registration status pill (no seat counts, by decision) */
+    .sk-status {
+      display: inline-flex; align-items: center; gap: 8px; margin: 0 0 16px;
+      padding: 6px 14px; border-radius: 999px; font-size: 14px; font-weight: 800;
+    }
+    .sk-status .sk-icon { width: 16px; height: 16px; }
+    .sk-status-waitlist { background: #F3E3B5; color: #5C4410; }
+    .sk-status-closed { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.3); }
+
+    /* CV73: the CTA sits right after the details on every width (it was
+       pushed below the fold once brands + who-it's-for were added); social
+       proof and hosts follow it. */
+    .sk-hero-left { display: flex; flex-direction: column; }
+    .sk-hero-left > * { order: 0; }
+    .sk-hero-left > .sk-status { order: 1; align-self: flex-start; }
+    .sk-hero-left > .sk-hero-ctas { order: 2; }
+    .sk-hero-left > .sk-hero-note { order: 3; margin-bottom: 28px; }
+    .sk-hero-left > .sk-going { order: 4; }
+    .sk-hero-left > .sk-hosts { order: 5; margin-bottom: 0; }
+
+    .sk-hero-ctas { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .sk-hero-note { margin-top: 14px; font-size: 14px; color: var(--sk-on-dark); }
+
+    /* Cover (venue image) or the date tile when there's no image */
+    .sk-cover { position: relative; }
+    .sk-cover img {
+      display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover;
+      border-radius: var(--sk-radius);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .25);
+    }
+    /* CV78: several venue photos slide (crossfade) in the same frame */
+    .sk-cover-slides { position: relative; border-radius: var(--sk-radius); overflow: hidden; box-shadow: 0 18px 40px rgba(0, 0, 0, .25); touch-action: pan-y; }
+    .sk-cover-slides img { box-shadow: none; border-radius: 0; transition: opacity .7s ease; }
+    .sk-cover-slides img + img { position: absolute; inset: 0; height: 100%; }
+    .sk-cover-slides img:not(.is-on) { opacity: 0; }
+    .sk-cover-dots { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 4px; z-index: 2; }
+    .sk-cover-dots button { width: 28px; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .sk-cover-dots button::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,.55); box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
+    .sk-cover-dots button[aria-current="true"]::before { background: #fff; }
+    @media (prefers-reduced-motion: reduce) { .sk-cover-slides img { transition: none; } }
+    .sk-cover-tag {
+      position: absolute; left: 14px; bottom: 14px; z-index: 2;
+      background: rgba(23, 69, 63, .88);
+      color: #fff; border-radius: 999px; padding: 6px 12px;
+      font-size: 13px; font-weight: 700;
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .sk-datetile {
+      background: #fff; color: var(--sk-deep);
+      border-radius: var(--sk-radius); overflow: hidden;
+      max-width: 340px; margin-left: auto;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, .25);
+      text-align: center;
+    }
+    .sk-datetile-month { background: var(--sk-primary); color: #fff; padding: 12px; font-size: 14px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+    .sk-datetile-day { font-family: var(--sk-serif); font-size: 120px; line-height: 1; padding: 22px 0 6px; font-weight: 600; }
+    .sk-datetile-dow { font-size: 16px; font-weight: 700; color: var(--sk-muted); padding-bottom: 24px; }
+
+    /* Skeleton (GAS cold start) */
+    .sk-skel { background: rgba(255,255,255,.08); border-radius: 10px; margin-bottom: 14px; animation: sk-shimmer 1.4s ease-in-out infinite; }
+    @keyframes sk-shimmer { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
+
+    /* ══════════ Main: content column + sticky request card ══════════ */
+    .sk-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 420px;
+      column-gap: 48px;
+      align-items: start;
+      padding-top: 56px;
+      padding-bottom: 72px;
+    }
+    .sk-main > section { grid-column: 1; min-width: 0; }
+    .sk-main > section + section { margin-top: 48px; }
+    .sk-main > .sk-aside {
+      grid-column: 2; grid-row: 1 / span 20;
+      position: sticky; top: 24px;
+      margin-top: 0;
+    }
+    .sk-section-title { font-size: clamp(28px, 3vw, 36px); line-height: 1.15; margin-bottom: 18px; }
+    .sk-prose { font-size: 18px; line-height: 1.7; color: var(--sk-text); }
+    .sk-prose p + p { margin-top: 16px; }
+    .sk-prose.is-empty { color: var(--sk-muted); font-style: italic; }
+
+    .sk-card {
+      background: var(--sk-card);
+      border: 1px solid var(--sk-line);
+      border-radius: var(--sk-radius);
+    }
+
+    /* Sponsors — still the biggest card on the page (CV50) */
+    .sk-sponsor-grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+    .sk-sponsor-grid.multi { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .sk-sponsor {
+      border-top: 4px solid var(--sk-sage);
+      padding: 28px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .sk-sponsor-logo {
+      display: flex; align-items: center; justify-content: flex-start;
+      height: 64px;
+    }
+    .sk-sponsor-logo img { max-height: 64px; max-width: 220px; width: auto; height: auto; object-fit: contain; display: block; }
+    .sk-sponsor-name { font-family: var(--sk-serif); font-size: 26px; font-weight: 600; color: var(--sk-deep); line-height: 1.2; }
+    .sk-sponsor-name a { color: inherit; text-decoration: none; }
+    .sk-sponsor-name a:hover { text-decoration: underline; text-underline-offset: 4px; }
+    .sk-sponsor-desc { font-size: 16px; line-height: 1.6; color: var(--sk-text); }
+    .sk-sponsor-link { font-size: 14px; font-weight: 800; text-decoration: none; }
+    .sk-sponsor-link:hover { text-decoration: underline; }
+
+    /* People (host / moderator) — website "crew" cards */
+    .sk-people-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .sk-person { padding: 22px; display: flex; gap: 16px; align-items: flex-start; }
+    .sk-person-photo {
+      width: 72px; height: 72px; flex: none; border-radius: 50%; overflow: hidden;
+      background: var(--sk-tint); color: var(--sk-deep);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--sk-serif); font-size: 28px; font-weight: 600;
+    }
+    .sk-person-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .sk-person-role { font-size: 12px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: var(--sk-olive); margin-bottom: 2px; }
+    .sk-person-name { font-family: var(--sk-serif); font-size: 22px; font-weight: 600; color: var(--sk-deep); line-height: 1.25; }
+    .sk-person-bio { font-size: 15px; line-height: 1.6; color: var(--sk-text); margin-top: 8px; }
+    .sk-person-bio p + p { margin-top: 8px; }
+    .sk-person-bio p:first-child { font-weight: 600; color: var(--sk-deep); }
+    .sk-person-li {
+      display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+      font-size: 14px; font-weight: 700; color: var(--sk-primary); text-decoration: none;
+      min-height: 32px;
+    }
+    .sk-person-li:hover { text-decoration: underline; }
+    .sk-person-li svg { width: 16px; height: 16px; fill: currentColor; }
+
+    /* Venue */
+    .sk-venue { overflow: hidden; }
+    .sk-venue-img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+    .sk-venue-body { padding: 24px 26px 26px; }
+    .sk-venue-name { font-family: var(--sk-serif); font-size: 26px; font-weight: 600; color: var(--sk-deep); margin-bottom: 4px; }
+    .sk-venue-meta { font-size: 15px; color: var(--sk-muted); margin-bottom: 14px; }
+    .sk-venue-desc { font-size: 16px; line-height: 1.65; }
+    .sk-venue-desc p + p { margin-top: 12px; }
+    .sk-venue-links { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 16px; }
+    .sk-venue-links a { font-size: 15px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+    .sk-venue-links a:hover { text-decoration: underline; }
+
+    /* ══════════ Request card + form ══════════ */
+    .sk-request { padding: 28px; box-shadow: 0 10px 30px rgba(23, 69, 63, .08); }
+    .sk-request-head { margin-bottom: 18px; }
+    .sk-request-title { font-size: 30px; line-height: 1.15; margin-bottom: 6px; }
+    .sk-request-when { font-size: 15px; color: var(--sk-muted); }
+    .sk-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--sk-tint); color: var(--sk-primary);
+      border-radius: 999px; padding: 4px 12px; margin-bottom: 12px;
+      font-size: 13px; font-weight: 800;
+    }
+    .sk-badge .sk-icon { width: 15px; height: 15px; }
+    .sk-badge-wait { background: #F3E3B5; color: #5C4410; }
+    .sk-request-for { font-size: 15px; color: var(--sk-text); margin-top: 6px; line-height: 1.45; }
+    .sk-request-for strong { color: var(--sk-deep); }
+    .sk-note {
+      background: var(--sk-tint); color: var(--sk-primary);
+      border-radius: 10px; padding: 12px 14px;
+      font-size: 14px; line-height: 1.55; margin-bottom: 20px;
+    }
+    .sk-form-desc { font-size: 15px; line-height: 1.6; color: var(--sk-text); margin-bottom: 18px; }
+
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-group { margin-bottom: 16px; min-width: 0; }
+    .form-label { display: block; font-size: 14px; font-weight: 700; color: var(--sk-deep); margin-bottom: 6px; }
+    .form-label .req { color: var(--sk-error); margin-left: 2px; }
+    .form-input, .form-textarea, .form-select {
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 14px;
+      border: 1.5px solid var(--sk-line);
+      border-radius: 12px;
+      background: #fff;
+      color: var(--sk-text);
+      font-family: var(--sk-sans);
+      font-size: 16px; /* 16px+ stops iOS zoom-on-focus */
+      transition: border-color .15s ease, box-shadow .15s ease;
+      -webkit-appearance: none; appearance: none;
+    }
+    .form-select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23225C53' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 14px center; padding-right: 38px;
+    }
+    .form-input:focus, .form-textarea:focus, .form-select:focus {
+      outline: none; border-color: var(--sk-primary); box-shadow: 0 0 0 3px rgba(34, 92, 83, .18);
+    }
+    .form-input.error, .form-textarea.error, .form-select.error { border-color: var(--sk-error); }
+    .form-textarea { resize: vertical; min-height: 96px; }
+    .form-error { font-size: 13px; color: var(--sk-error); margin-top: 6px; display: none; }
+
+    .scale-labels { display: flex; justify-content: space-between; font-size: 13px; color: var(--sk-muted); margin-bottom: 8px; }
+    .scale-options { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .scale-option input { position: absolute; opacity: 0; pointer-events: none; }
+    .scale-option label {
+      display: flex; align-items: center; justify-content: center; min-height: 48px;
+      border: 1.5px solid var(--sk-line); border-radius: 12px; background: #fff;
+      font-size: 16px; font-weight: 700; color: var(--sk-text); cursor: pointer;
+      transition: all .15s ease;
+    }
+    .scale-option input:focus-visible + label { outline: 2px solid var(--sk-primary); outline-offset: 2px; }
+    .scale-option input:checked + label { background: var(--sk-primary); border-color: var(--sk-primary); color: #fff; }
+
+    .submit-btn { width: 100%; margin-top: 6px; min-height: 54px; font-size: 17px; }
+    .submit-error {
+      margin-top: 12px; padding: 12px 14px; border-radius: 10px;
+      background: #FBEDEC; color: var(--sk-error); font-size: 14px; display: none;
+    }
+    .sk-fineprint { font-size: 13px; color: var(--sk-muted); text-align: center; margin-top: 12px; line-height: 1.5; }
+
+    .spinner {
+      display: inline-block; width: 18px; height: 18px; margin-right: 8px; vertical-align: -3px;
+      border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%;
+      animation: sk-spin .6s linear infinite;
+    }
+    @keyframes sk-spin { to { transform: rotate(360deg); } }
+
+    .skel-field { margin-bottom: 18px; }
+    .skel-label { height: 10px; width: 34%; border-radius: 5px; background: var(--sk-line-soft); margin-bottom: 8px; animation: sk-shimmer 1.4s ease-in-out infinite; }
+    .skel-input { height: 48px; border-radius: 12px; background: var(--sk-line-soft); animation: sk-shimmer 1.4s ease-in-out infinite; }
+
+    /* Confirmation */
+    .confirmation { text-align: left; }
+    .confirmation .checkmark {
+      width: 56px; height: 56px; border-radius: 50%; background: var(--sk-primary);
+      display: flex; align-items: center; justify-content: center; margin-bottom: 16px;
+    }
+    .confirmation .checkmark svg { width: 28px; height: 28px; }
+    .confirmation h3 { font-size: 30px; line-height: 1.15; margin-bottom: 10px; }
+    .confirmation > p { font-size: 16px; line-height: 1.6; }
+    .sk-steps { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; counter-reset: s; }
+    .sk-steps li { display: flex; gap: 12px; font-size: 15px; line-height: 1.5; }
+    .sk-steps li::before {
+      counter-increment: s; content: counter(s);
+      flex: none; width: 26px; height: 26px; border-radius: 50%;
+      background: var(--sk-tint); color: var(--sk-primary);
+      font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    }
+    .sk-cal { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--sk-line-soft); }
+    .sk-cal-title { font-size: 14px; font-weight: 800; color: var(--sk-deep); margin-bottom: 10px; }
+    .sk-cal-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sk-cal-links .sk-btn { min-height: 44px; padding: 10px 16px; font-size: 14px; }
+    .event-summary {
+      margin-top: 18px; padding: 14px 16px; border-radius: 12px;
+      background: var(--sk-bg); font-size: 14px; line-height: 1.5; color: var(--sk-text);
+    }
+
+    /* Share row (under the request card) */
+    .sk-share { margin-top: 16px; padding: 18px 20px; }
+    .sk-share-title { font-size: 15px; font-weight: 800; color: var(--sk-deep); margin-bottom: 4px; }
+    .sk-share-sub { font-size: 14px; color: var(--sk-muted); margin-bottom: 12px; }
+    .sk-share-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sk-share-links .sk-btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+
+    /* Past event */
+    .sk-past { text-align: center; padding: 8px 0; }
+    .sk-past h3 { font-size: 26px; margin-bottom: 8px; }
+
+    /* ══════════ About Storm King (website referral block) ══════════ */
+    .sk-about { padding-bottom: 80px; }
+    .sk-about-card {
+      padding: clamp(26px, 4vw, 48px);
+      display: flex; flex-wrap: wrap; gap: 28px; align-items: center; justify-content: space-between;
+    }
+    .sk-about-text { flex: 999 1 460px; min-width: 0; }
+    .sk-about-text h2 { font-size: clamp(26px, 3vw, 34px); line-height: 1.2; margin-bottom: 12px; }
+    .sk-about-text .sk-prose { font-size: 17px; }
+    .sk-about-ctas { display: flex; flex-wrap: wrap; gap: 10px; }
+
+    /* ══════════ Footer (website) ══════════ */
+    .sk-footer { background: var(--sk-deep); border-top: 4px solid var(--sk-sage); color: var(--sk-on-dark); }
+    .sk-footer .sk-wrap { padding-top: 48px; padding-bottom: 40px; display: flex; flex-wrap: wrap; gap: 28px; justify-content: space-between; align-items: flex-start; }
+    .sk-footer-logo { display: inline-block; background: #fff; border-radius: 12px; padding: 10px 14px; line-height: 0; margin-bottom: 14px; }
+    .sk-footer-logo img { width: 160px; height: auto; display: block; }
+    .sk-footer p { font-size: 15px; line-height: 1.6; max-width: 360px; }
+    .sk-footer nav { display: flex; flex-direction: column; gap: 6px; font-size: 15px; font-weight: 700; }
+    .sk-footer nav span { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: var(--sk-sage-light); margin-bottom: 4px; }
+    .sk-footer a { color: #fff; text-decoration: none; display: inline-block; padding: 4px 0; }
+    /* CV75 QA: bigger touch targets for text links without moving the layout.
+       Vertical padding on an inline link grows the tap area but not the line. */
+    @media (pointer: coarse) {
+      .sk-detail-main a, .sk-detail-sub a, .sk-sponsor-name a, .sk-hero a:not([class*="btn"]):not([class*="cta"]) { padding-top: 10px; padding-bottom: 10px; }
+      .sk-sponsor-link { display: inline-block; padding: 10px 0; }
+      .sk-footer nav { gap: 0; }
+      .sk-footer nav a { padding: 10px 0; }
+    }
+    .sk-footer a:hover { text-decoration: underline; color: #fff; }
+    .sk-footer-copy { width: 100%; font-size: 13px; color: var(--sk-on-dark); opacity: .8; border-top: 1px solid rgba(195,206,164,.25); padding-top: 18px; }
+
+    /* ══════════ Sticky bottom bar (phones) / chip (desktop) ══════════ */
+    .sk-bar {
+      position: fixed; z-index: 50;
+      right: 24px; bottom: 24px;
+      display: flex; align-items: center; gap: 14px;
+      background: #fff; border: 1px solid var(--sk-line); border-radius: 999px;
+      padding: 8px 8px 8px 20px;
+      box-shadow: 0 12px 32px rgba(23, 69, 63, .18);
+      transition: opacity .25s ease, transform .25s ease;
+    }
+    .sk-bar.is-hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
+    .sk-bar-text { font-size: 14px; line-height: 1.25; color: var(--sk-muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sk-bar-text strong { display: block; color: var(--sk-deep); font-size: 15px; }
+    .sk-bar .sk-btn { min-height: 44px; padding: 10px 20px; font-size: 15px; white-space: nowrap; flex: none; }
+
+    /* ══════════ Focus + motion ══════════ */
+    a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--sk-primary); outline-offset: 2px;
+    }
+    .sk-hero a:focus-visible, .sk-hero button:focus-visible, .sk-footer a:focus-visible { outline-color: var(--sk-sage-light); }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    }
+
+    /* ══════════ Tablet ══════════ */
+    @media (max-width: 1020px) {
+      .sk-main { grid-template-columns: minmax(0, 1fr) 380px; column-gap: 32px; }
+      .sk-hero-grid { gap: 36px; }
+    }
+
+    /* ══════════ Phone + small tablet: one column ══════════ */
+    @media (max-width: 860px) {
+      .sk-wrap { padding: 0 16px; }
+      .sk-header .sk-wrap { padding-top: 10px; padding-bottom: 10px; }
+      .sk-header-logo img { width: 150px; }
+      .sk-header-cta { display: none; }
+
+      .sk-hero-grid { grid-template-columns: 1fr; gap: 28px; padding-top: 32px; padding-bottom: 36px; }
+      .sk-hero .sk-eyebrow { font-size: 12px; letter-spacing: 2.4px; margin-bottom: 12px; }
+      .sk-hero h1 { font-size: clamp(32px, 9vw, 42px); letter-spacing: -.5px; margin-bottom: 12px; }
+      .sk-hero-sub { font-size: 17px; margin-bottom: 20px; }
+      .sk-details { gap: 12px; margin-bottom: 20px; }
+      .sk-detail-ico { width: 40px; height: 40px; border-radius: 10px; }
+      .sk-detail-main { font-size: 16px; }
+      .sk-detail-sub { font-size: 14px; }
+      .sk-hosts { margin-bottom: 20px; flex-direction: column; align-items: flex-start; gap: 10px; }
+      .sk-avatar { width: 40px; height: 40px; }
+      .sk-hosts-text { font-size: 14px; }
+      .sk-going { margin-bottom: 20px; }
+      .sk-going-list li { font-size: 15px; padding: 6px 12px; }
+      .sk-hero-ctas .sk-btn { width: 100%; }
+      .sk-hero-note { text-align: center; }
+      .sk-cover img { aspect-ratio: 16 / 9; }
+      .sk-share-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .sk-share-links .sk-btn { padding: 8px 6px; white-space: nowrap; }
+      .sk-share-links .sk-icon { display: none; }
+      .sk-datetile { display: none; } /* the detail rows already carry the date */
+
+
+      /* One column; the request card follows About the Event. */
+      .sk-main { display: flex; flex-direction: column; padding-top: 32px; padding-bottom: 40px; }
+      .sk-main > section + section { margin-top: 36px; }
+      .sk-main > .sk-aside { position: static; order: 2; margin-top: 32px; }
+      #skAbout { order: 1; }
+      #skSponsors { order: 3; }
+      #skPeople { order: 4; }
+      #skVenue { order: 5; }
+      .sk-prose { font-size: 17px; }
+
+      .sk-request { padding: 22px 18px; }
+      .sk-request-title { font-size: 26px; }
+      .sk-sponsor { padding: 22px 20px; }
+      .sk-sponsor-name { font-size: 23px; }
+      .sk-person { padding: 18px; gap: 14px; }
+      .sk-person-photo { width: 60px; height: 60px; font-size: 24px; }
+      .sk-venue-body { padding: 20px 18px 22px; }
+
+      .sk-about { padding-bottom: 48px; }
+      .sk-about-ctas, .sk-about-ctas .sk-btn { width: 100%; }
+
+      /* Bottom bar spans the screen on phones. */
+      .sk-bar {
+        left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+        justify-content: space-between; border-radius: 18px; padding: 10px 10px 10px 16px;
+      }
+      .sk-footer .sk-wrap { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+    }
+
+    @media (max-width: 380px) {
+      .form-row { grid-template-columns: 1fr; gap: 0; }
+      .sk-bar-text { font-size: 13px; }
+      .sk-bar .sk-btn { padding: 10px 14px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header — matches the website: white band, full-colour logo, pill CTA.
+       Logo is inlined (8 KB PNG) so it can't break if Drive hot-linking does. -->
+  <header class="sk-header">
+    <div class="sk-wrap">
+      <a class="sk-header-logo" href="https://stormkingconsulting.co" target="_blank" rel="noopener" aria-label="Storm King Exec Network">
+        <img src="data:image/png;base64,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" alt="Storm King Exec Network" width="190" height="42">
+      </a>
+      <a class="sk-btn sk-header-cta" href="#rsvp" id="skHeaderCta">Request a seat</a>
+    </div>
+  </header>
+
+  <!-- Hero — JS fills it from LP_DATA. Skeleton paints during GAS cold start. -->
+  <section class="sk-hero" id="lpHero" aria-label="Event">
+    <div class="sk-wrap sk-hero-grid">
+      <div>
+        <div class="sk-skel" style="width:40%;height:14px"></div>
+        <div class="sk-skel" style="width:90%;height:52px"></div>
+        <div class="sk-skel" style="width:70%;height:52px;margin-bottom:28px"></div>
+        <div class="sk-skel" style="width:60%;height:40px"></div>
+        <div class="sk-skel" style="width:55%;height:40px"></div>
+        <div class="sk-skel" style="width:200px;height:52px;border-radius:30px;margin-top:24px"></div>
+      </div>
+      <div></div>
+    </div>
+  </section>
+
+  <main class="sk-wrap sk-main" id="skMain">
+
+    <!-- Request card (right column on desktop, after About on phones) -->
+    <aside class="sk-aside" id="lpRsvpSection" aria-labelledby="lpRsvpHeading">
+      <a id="rsvp" aria-hidden="true" tabindex="-1"></a>
+      <div class="sk-card sk-request" id="lpRsvpCardWrap">
+        <div class="sk-request-head" id="skRequestHead">
+          <h2 class="sk-request-title" id="lpRsvpHeading">Request a seat</h2>
+        </div>
+        <div id="lpRsvpCard">
+          <div class="skel-field"><div class="skel-label"></div><div class="skel-input"></div></div>
+          <div class="skel-field"><div class="skel-label"></div><div class="skel-input"></div></div>
+          <div class="skel-field"><div class="skel-label"></div><div class="skel-input"></div></div>
+          <div class="skel-field"><div class="skel-label"></div><div class="skel-input"></div></div>
+        </div>
+      </div>
+      <div class="sk-card sk-share" id="skShare" style="display:none"></div>
+    </aside>
+
+    <section id="skAbout" aria-labelledby="skAboutTitle">
+      <div id="lpAboutEvent"></div>
+    </section>
+
+    <section id="skSponsors" style="display:none" aria-label="Sponsors">
+      <div id="lpSponsorSection"></div>
+    </section>
+
+    <section id="skPeople" style="display:none" aria-label="Hosts">
+      <p class="sk-eyebrow" id="skPeopleLabel">Your hosts</p>
+      <div class="sk-people-grid">
+        <div id="lpHostSection" style="display:none"></div>
+        <div id="lpModeratorSection" style="display:none"></div>
+      </div>
+    </section>
+
+    <section id="skVenue" style="display:none" aria-label="Venue">
+      <div id="lpVenueSection"></div>
+    </section>
+
+  </main>
+
+  <!-- About Storm King — website referral block -->
+  <section class="sk-wrap sk-about" aria-labelledby="skAboutSkTitle">
+    <div class="sk-card sk-about-card" id="lpAboutSken"></div>
+  </section>
+
+  <footer class="sk-footer">
+    <div class="sk-wrap">
+      <div>
+        <div class="sk-footer-logo"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-same-logo="1" alt="Storm King Exec Network" width="160" height="36"></div>
+        <p>A curated, vendor-free community for ecommerce and DTC leaders. Usually at a dinner table somewhere.</p>
+      </div>
+      <nav aria-label="Footer">
+        <span>Storm King</span>
+        <a href="https://stormkingconsulting.co" target="_blank" rel="noopener">stormkingconsulting.co</a>
+        <a href="https://www.linkedin.com/company/storm-king-consulting/" target="_blank" rel="noopener">LinkedIn</a>
+      </nav>
+      <div class="sk-footer-copy">&copy; Storm King Consulting</div>
+    </div>
+  </footer>
+
+  <!-- Sticky CTA: compact chip on desktop, full-width bar on phones. Hidden
+       while the hero or the request card is on screen (initStickyCta). -->
+  <div class="sk-bar is-hidden" id="lpStickyCta" role="region" aria-label="Request a seat">
+    <div class="sk-bar-text" id="skBarText"></div>
+    <a class="sk-btn" href="#rsvp" id="skBarBtn">Request a seat</a>
+  </div>
+
+<script>
+// Server-injected data — already JSON-stringified by safeJsonStringify_().
+var LP_DATA = <?!= injectedData ?>;
+var EVENT_ID = '<?!= injectedEventId ?>';
+var VARIANT  = '<?!= injectedVariant ?>';
+// CV74: partner share link (?ref=). Apps Script hides the real URL inside its
+// iframe, so read it through google.script.url. Sent with the request.
+var REF = '';
+try {
+  google.script.url.getLocation(function(loc) {
+    var r = loc && loc.parameter && loc.parameter.ref;
+    if (r) REF = String(r).substring(0, 60);
+  });
+} catch (e) {}
+
+// Website links (same as the stormkingconsulting.co redesign).
+var SK_JOIN_URL  = 'https://supercal.com/kristen/15-1';
+var SK_REFER_URL = 'https://friendly-halva-c527d4.netlify.app/';
+
+// ──────── Small helpers ────────
+function escHTML(s) {
+  var d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+
+function icon(name) {
+  var p = {
+    calendar: '<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 9.5h18"/>',
+    clock:    '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    pin:      '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+    video:    '<rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/>',
+    check:    '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    link:     '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+    mail:     '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>',
+    arrow:    '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    lock:     '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    users:    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M21.5 20a6.5 6.5 0 0 0-4-6"/>',
+    hourglass:'<path d="M6.5 3h11M6.5 21h11M7.5 3c0 5 9 6 9 9s-9 4-9 9M16.5 3c0 5-9 6-9 9s9 4 9 9"/>'
+  }[name] || '';
+  return '<svg class="sk-icon" viewBox="0 0 24 24" aria-hidden="true">' + p + '</svg>';
+}
+
+var LI_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.13 1.44-2.13 2.94v5.67H9.35V9h3.42v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.07 2.07 0 1 1 0-4.13 2.07 2.07 0 0 1 0 4.13zM7.12 20.45H3.55V9h3.57v11.45zM22.23 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.46c.98 0 1.77-.77 1.77-1.72V1.72C24 .77 23.21 0 22.23 0z"/></svg>';
+
+function eventDateObj(d) {
+  if (!d || !d.eventDate) return null;
+  // Date stored as 'YYYY-MM-DD'. Noon dodges timezone shift.
+  var dt = new Date(String(d.eventDate).substring(0, 10) + 'T12:00:00');
+  return isNaN(dt.getTime()) ? null : dt;
+}
+
+function formatDateLong(dateStr) {
+  if (!dateStr) return '';
+  var d = new Date(String(dateStr).substring(0, 10) + 'T12:00:00');
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+function fmt(dt, opts) { return dt ? dt.toLocaleDateString('en-US', opts) : ''; }
+
+function daysUntil(d) {
+  var dt = eventDateObj(d);
+  if (!dt) return null;
+  var now = new Date(); now.setHours(12, 0, 0, 0);
+  return Math.round((dt - now) / 86400000);
+}
+
+function countdownLabel(d) {
+  var n = daysUntil(d);
+  if (n === null || n < 0 || n > 45) return '';
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  return 'In ' + n + ' days';
+}
+
+function isPastEvent(d) {
+  if (d && d.multiDay && d.multiDay.lastDate) return new Date(d.multiDay.lastDate + 'T23:59:59') < new Date();  // CV94
+  var n = daysUntil(d);
+  return n !== null && n < 0;
+}
+
+// CV73: registration switch from Config Col AV — 'open' | 'waitlist' | 'closed'.
+function regState(d) {
+  var s = String((d && d.registrationStatus) || 'open').toLowerCase();
+  return (s === 'waitlist' || s === 'closed') ? s : 'open';
+}
+// One place for the CTA wording so hero, header, bottom bar and form agree.
+function ctaLabel(d) { return regState(d) === 'waitlist' ? 'Join the waitlist' : 'Request a seat'; }
+function submitLabel(d) { return regState(d) === 'waitlist' ? 'Join the waitlist' : 'Submit request'; }
+// CV84: rsvpOpen is false while the event has no response sheet (server sends it).
+function rsvpsOpeningSoon(d) { return !!d && d.rsvpOpen === false && !isPastEvent(d) && regState(d) !== 'closed'; }
+function acceptingRequests(d) { return !isPastEvent(d) && regState(d) !== 'closed' && !rsvpsOpeningSoon(d); }
+
+function isVirtual(d) { return d.venue === 'Virtual' || /virtual/i.test(d.eventType || ''); }
+
+function timeLine(d) {
+  var t = d.timeDisplay || '';
+  if (t && d.timezone) t += ' ' + d.timezone;
+  return t;
+}
+
+function isPlaceholderSponsor(s) {
+  return /^(tbd|tba|tbc|none|n\/?a|pending|-+|storm king|storm king consulting|storm king exec network|sken)$/i.test(String(s || '').trim());
+}
+function sponsorNames(d) {
+  if (!d || d.isMemberOnly || !d.sponsors) return [];
+  // Same splitter the sponsor cards always used — comma, pipe, or " & ".
+  return String(d.sponsors).split(/\s*[,|]\s*|\s+&\s+/).map(function(s) { return String(s || '').trim(); }).filter(function(s) {
+    return s && !isPlaceholderSponsor(s);
+  });
+}
+function usableCreditLine(raw) {
+  var s = String(raw || '').replace(/\s+/g, ' ').trim().replace(/(?:\s*[&·|]\s*)+$/g, '').trim();
+  if (!s) return '';
+  if (/^(sponsored by|presented by|hosted by|co-hosted by)(\s*[:\-]\s*)?(\s+(tbd|tba|none|n\/a|storm king))?\s*$/i.test(s)) return '';
+  if (/^hosted by storm king(\s+consulting)?$/i.test(s)) return '';
+  return s;
+}
+
+function joinNames(list) {
+  if (list.length <= 1) return list.join('');
+  if (list.length === 2) return list[0] + ' &amp; ' + list[1];
+  return list.slice(0, -1).join(', ') + ' &amp; ' + list[list.length - 1];
+}
+
+function directionsUrl(d) {
+  var q = [d.venue, d.city].filter(function(x) { return x && x !== 'Virtual'; }).join(', ');
+  return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : '';
+}
+
+// ──────── Calendar links (pending confirmations only) ────────
+// Parses "6:30 PM – 9:00 PM" (timeDisplay) rather than the raw sheet values,
+// which can arrive as strings or serialized Dates.
+function parseTimeRange(s) {
+  var re = /(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/gi, m, out = [];
+  while ((m = re.exec(s || '')) && out.length < 2) {
+    var h = parseInt(m[1], 10) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0);
+    out.push({ h: h, m: parseInt(m[2] || '0', 10) });
+  }
+  if (!out.length) return null;
+  if (out.length === 1) out.push({ h: Math.min(out[0].h + 2, 23), m: out[0].m });
+  return out;
+}
+
+function ianaZone(tz) {
+  var t = String(tz || '').trim().toUpperCase();
+  if (/\//.test(tz || '')) return tz;
+  if (/^(ET|EST|EDT|EASTERN)/.test(t)) return 'America/New_York';
+  if (/^(CT|CST|CDT|CENTRAL)/.test(t)) return 'America/Chicago';
+  if (/^(MT|MST|MDT|MOUNTAIN)/.test(t)) return 'America/Denver';
+  if (/^(PT|PST|PDT|PACIFIC)/.test(t)) return 'America/Los_Angeles';
+  return 'America/New_York';
+}
+
+// Wall-clock time in a zone → UTC Date. Uses Intl to find the zone offset.
+function zonedToUtc(y, mo, day, h, mi, zone) {
+  var guess = Date.UTC(y, mo, day, h, mi);
+  try {
+    var parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit'
+    }).formatToParts(new Date(guess));
+    var get = function(t) { for (var i = 0; i < parts.length; i++) if (parts[i].type === t) return parseInt(parts[i].value, 10); return 0; };
+    var asZone = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'));
+    return new Date(guess - (asZone - guess));
+  } catch (e) { return new Date(guess); }
+}
+
+function calendarLinks(d) {
+  if (d.multiDay) return null;  // CV94: each day gets its own invite once confirmed
+  var dt = eventDateObj(d);
+  var times = parseTimeRange(d.timeDisplay);
+  if (!dt || !times) return null;
+  var zone = ianaZone(d.timezone);
+  var y = dt.getFullYear(), mo = dt.getMonth(), day = dt.getDate();
+  var start = zonedToUtc(y, mo, day, times[0].h, times[0].m, zone);
+  var end = zonedToUtc(y, mo, day, times[1].h, times[1].m, zone);
+  if (end <= start) end = new Date(start.getTime() + 2 * 3600000);
+  var z = function(x) { return x.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); };
+  var title = 'HOLD: ' + (d.externalEventName || d.eventName || 'Storm King event');
+  var where = isVirtual(d) ? 'Virtual (link sent once confirmed)' : [d.venue, d.city].filter(Boolean).join(', ');
+  var details = 'Seat request pending. Storm King will confirm by email and send the real invite. ' + (d.landingUrl || '');
+  return {
+    google: 'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+      '&text=' + encodeURIComponent(title) +
+      '&dates=' + z(start) + '/' + z(end) +
+      '&details=' + encodeURIComponent(details) +
+      '&location=' + encodeURIComponent(where),
+    outlook: 'https://outlook.office.com/calendar/0/deeplink/compose?path=/calendar/action/compose&rru=addevent' +
+      '&subject=' + encodeURIComponent(title) +
+      '&startdt=' + encodeURIComponent(start.toISOString()) +
+      '&enddt=' + encodeURIComponent(end.toISOString()) +
+      '&body=' + encodeURIComponent(details) +
+      '&location=' + encodeURIComponent(where)
+  };
+}
+
+// CV37 — rewrite the workspace-prefixed URL form to the clean one. Unchanged.
+function cleanUpAddressBar() {
+  try {
+    var path = window.location.pathname;
+    if (path && path.indexOf('/a/macros/') === 0) {
+      var cleanedPath = path.replace(/^\/a\/macros\/[^\/]+/, '/macros');
+      var newUrl = window.location.protocol + '//' + window.location.host +
+                   cleanedPath + window.location.search + window.location.hash;
+      if (window.history && window.history.replaceState) window.history.replaceState(null, '', newUrl);
+    }
+  } catch (e) { /* sandbox iframe blocks cross-origin URL writes */ }
+}
+
+function init() {
+  cleanUpAddressBar();
+  if (!LP_DATA) {
+    document.getElementById('lpHero').innerHTML =
+      '<div class="sk-wrap" style="padding:72px 16px">' +
+      '<h1 style="color:#fff;font-size:34px;margin-bottom:10px">Landing page unavailable</h1>' +
+      '<p style="color:var(--sk-on-dark)">We couldn\'t load this event. Please try the link again or contact Storm King.</p></div>';
+    document.getElementById('skMain').style.display = 'none';
+    document.getElementById('lpAboutSken').parentNode.style.display = 'none';
+    return;
+  }
+  if (LP_DATA.lpStatus === 'draft') {
+    var draftBanner = document.createElement('div');
+    draftBanner.setAttribute('style', 'background:#fef3c7;color:#92400e;text-align:center;padding:10px 16px;font-family:Inter,sans-serif;font-size:14px;font-weight:600;');
+    draftBanner.textContent = 'Draft preview. This page is not on the public link yet.';
+    document.body.insertBefore(draftBanner, document.body.firstChild);
+  }
+  renderHero();
+  renderAboutEvent();
+  renderSponsor();
+  renderHostCard();
+  renderModeratorCard();
+  renderVenue();
+  renderCtaBand();
+  renderRsvpForm();
+  renderShare();
+  renderAboutSken();
+  initStickyCta();
+}
+
+// ──────── Hero ────────
+function pickHeroTitle(d) {
+  if (d.externalEventName) return d.externalEventName;
+  if (d.eventTopic) return d.eventTopic;
+  return d.eventName || 'Storm King Exec Network';
+}
+
+function pickHeroSubhead(d, h1Text) {
+  if (!d.eventTopic || d.eventTopic === h1Text) return '';
+  return d.eventTopic;
+}
+
+function buildEyebrow(d) {
+  // CV95: Member-led hides sponsors on any event; only roundtables get the label.
+  if (d.isMemberOnly && /roundtable/i.test(String(d.eventType || ''))) return 'Storm King Exec Network · Member-led roundtable';
+  var type = String(d.eventType || '').trim();
+  return 'Storm King Exec Network' + (type ? ' · ' + type : '');
+}
+
+// Faces + logos for the "Hosted by" row (Luma's host avatars).
+function hostAvatars(d) {
+  var out = [];
+  var names = sponsorNames(d);
+  var logos = d.sponsorLogoUrls || [];
+  for (var i = 0; i < names.length && out.length < 3; i++) {
+    out.push(logos[i]
+      ? '<span class="sk-avatar is-logo"><img src="' + escHTML(logos[i]) + '" alt="" decoding="async"></span>'
+      : '<span class="sk-avatar">' + escHTML(names[i].charAt(0).toUpperCase()) + '</span>');
+  }
+  if (d.host && out.length < 4) {
+    out.push(d.hostHeadshotUrl
+      ? '<span class="sk-avatar"><img src="' + escHTML(d.hostHeadshotUrl) + '" alt="" decoding="async"></span>'
+      : '<span class="sk-avatar">' + escHTML(d.host.charAt(0).toUpperCase()) + '</span>');
+  }
+  if (d.moderator && out.length < 4) {
+    out.push(d.moderatorHeadshotUrl
+      ? '<span class="sk-avatar"><img src="' + escHTML(d.moderatorHeadshotUrl) + '" alt="" decoding="async"></span>'
+      : '<span class="sk-avatar">' + escHTML(d.moderator.charAt(0).toUpperCase()) + '</span>');
+  }
+  return out.join('');
+}
+
+// Credit line (CV35/CV50 rules kept: sponsors lead, host is "Co-hosted by"
+// when a sponsor is present, sponsor names link to their sites).
+function buildLpCreditLineHtml(d) {
+  if (!d) return '';
+  var clauses = [];
+  var names = sponsorNames(d);
+  var urls = d.sponsorWebsiteUrls || [];
+  if (names.length) {
+    var parts = names.map(function(n, i) {
+      var u = urls[i] || '';
+      return '<strong>' + (u ? '<a href="' + escHTML(u) + '" target="_blank" rel="noopener">' + escHTML(n) + '</a>' : escHTML(n)) + '</strong>';
+    });
+    clauses.push('Sponsored by ' + joinNames(parts));
+  }
+  if (d.host) clauses.push((names.length ? 'Co-hosted by ' : 'Hosted by ') + '<strong>' + escHTML(d.host) + '</strong>');
+  if (d.moderator) clauses.push('Moderated by <strong>' + escHTML(d.moderator) + '</strong>');
+  return clauses.join(' · ');
+}
+
+function renderHero() {
+  var d = LP_DATA;
+  var h1 = pickHeroTitle(d);
+  var sub = pickHeroSubhead(d, h1);
+  var dt = eventDateObj(d);
+  var countdown = countdownLabel(d);
+  var credit = buildLpCreditLineHtml(d);
+  if (!credit && d.creditLine && !d.isMemberOnly) {
+    var cleanedCredit = usableCreditLine(d.creditLine);
+    if (cleanedCredit) credit = escHTML(cleanedCredit);
+  }
+  var brands = (d.rsvpBrands && d.rsvpBrands.names) || [];
+
+  var left = '';
+  left += '<p class="sk-eyebrow">' + escHTML(buildEyebrow(d)) + '</p>';
+  left += '<h1>' + escHTML(h1) + '</h1>';
+  if (sub) left += '<p class="sk-hero-sub">' + escHTML(sub) + '</p>';
+
+  // Detail rows
+  left += '<ul class="sk-details">';
+  if (dt) {
+    left += '<li class="sk-detail"><span class="sk-detail-ico">' + icon('calendar') + '</span><div>' +
+      '<div class="sk-detail-main">' + escHTML(d.multiDay ? d.multiDay.label : fmt(dt, { weekday: 'long', month: 'long', day: 'numeric' })) +
+      (countdown ? '<span class="sk-chip-count">' + escHTML(countdown) + '</span>' : '') + '</div>' +
+      (d.multiDay ? (d.multiDay.timesLine ? '<div class="sk-detail-sub">' + escHTML(d.multiDay.timesLine) + '</div>' : '') :
+        (timeLine(d) ? '<div class="sk-detail-sub">' + escHTML(timeLine(d)) + '</div>' : '')) +
+      '</div></li>';
+  }
+  if (isVirtual(d)) {
+    left += '<li class="sk-detail"><span class="sk-detail-ico">' + icon('video') + '</span><div>' +
+      '<div class="sk-detail-main">Virtual · Google Meet</div>' +
+      '<div class="sk-detail-sub">Link arrives with your calendar invite</div></div></li>';
+  } else if (d.venue || d.city) {
+    var venueMain = d.venue
+      ? (d.venueWebsiteUrl ? '<a href="' + escHTML(d.venueWebsiteUrl) + '" target="_blank" rel="noopener">' + escHTML(d.venue) + '</a>' : escHTML(d.venue))
+      : escHTML(d.city);
+    var dir = directionsUrl(d);
+    var subBits = [];
+    if (d.venue && d.city) subBits.push(escHTML(d.city));
+    if (dir) subBits.push('<a href="' + escHTML(dir) + '" target="_blank" rel="noopener">Directions</a>');
+    left += '<li class="sk-detail"><span class="sk-detail-ico">' + icon('pin') + '</span><div>' +
+      '<div class="sk-detail-main">' + venueMain + '</div>' +
+      (subBits.length ? '<div class="sk-detail-sub">' + subBits.join(' · ') + '</div>' : '') +
+      '</div></li>';
+  }
+  if (d.audience) {
+    left += '<li class="sk-detail"><span class="sk-detail-ico">' + icon('users') + '</span><div>' +
+      '<div class="sk-detail-label">Who it\'s for</div>' +
+      '<div class="sk-detail-main">' + escHTML(d.audience) + '</div></div></li>';
+  }
+  left += '</ul>';
+
+  if (credit) {
+    left += '<div class="sk-hosts">';
+    var av = hostAvatars(d);
+    if (av) left += '<div class="sk-avatars" aria-hidden="true">' + av + '</div>';
+    left += '<div class="sk-hosts-text">' + credit + '</div></div>';
+  }
+
+  // CV73: one social-proof block (was a "Confirmed:" chip in the hero AND a
+  // separate brand band below it, naming the same brands twice). Lives in the
+  // hero so it's on the first screen on phones.
+  left += renderGoing(d);
+
+  var state = regState(d);
+  if (!isPastEvent(d) && state !== 'open') {
+    left += '<p class="sk-status sk-status-' + state + '">' + icon(state === 'waitlist' ? 'hourglass' : 'lock') +
+      (state === 'waitlist' ? 'Waitlist open' : 'Requests closed') + '</p>';
+  }
+
+  if (rsvpsOpeningSoon(d)) left += '<p class="sk-status sk-status-waitlist">' + icon('hourglass') + 'Requests open soon</p>';
+
+  left += '<div class="sk-hero-ctas">';
+  if (rsvpsOpeningSoon(d)) {
+    // CV84: no CTA until the form is live. Nothing to click yet.
+  } else if (!acceptingRequests(d)) {
+    left += '<a class="sk-btn sk-btn-light" href="' + escHTML(SK_JOIN_URL) + '" target="_blank" rel="noopener">Join the network ' + icon('arrow') + '</a>';
+  } else {
+    left += '<a class="sk-btn sk-btn-light" href="#rsvp">' + escHTML(ctaLabel(d)) + ' ' + icon('arrow') + '</a>';
+  }
+  left += '</div>';
+  if (!isPastEvent(d)) {
+    var note = state === 'waitlist'
+      ? 'This one is full. Join the waitlist and we\'ll reach out if a seat opens.'
+      : state === 'closed'
+        ? 'Requests for this one are closed. Members hear about the next one first.'
+        : rsvpsOpeningSoon(d)
+          ? 'Requests open shortly. Check back soon.'
+          : (d.requiresApproval ? 'Small group by design. We review every request and confirm by email.' : '');
+    if (note) left += '<p class="sk-hero-note">' + escHTML(note) + '</p>';
+  }
+
+  // Right column: venue photo, else a date tile.
+  var right = '';
+  var slides = (d.venueImages && d.venueImages.length) ? d.venueImages : (d.venueImageUrl ? [d.venueImageUrl] : []);
+  if (slides.length > 1) {
+    // CV78: sliding banner when the venue has two or more photos.
+    var alt = escHTML(d.venue || 'Venue');
+    right = '<div class="sk-cover"><div class="sk-cover-slides" id="skCoverSlides" aria-roledescription="carousel" aria-label="Venue photos">' +
+      slides.map(function(u, i) {
+        return '<img src="' + escHTML(u) + '"' + lhSrcset(u) + ' decoding="async" alt="' + alt + ' photo ' + (i + 1) + ' of ' + slides.length + '"' +
+          (i === 0 ? ' class="is-on"' : ' loading="lazy" aria-hidden="true"') + '>';
+      }).join('') +
+      '<div class="sk-cover-dots">' + slides.map(function(u, i) {
+        return '<button type="button" aria-label="Show photo ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : '') + ' data-i="' + i + '"></button>';
+      }).join('') + '</div></div>' +
+      (d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
+  } else if (slides.length === 1) {
+    right = '<div class="sk-cover"><img src="' + escHTML(slides[0]) + '"' + lhSrcset(slides[0]) + ' fetchpriority="high" alt="' + escHTML(d.venue || 'Venue') + '">' +
+      (d.venue && d.venue !== 'Virtual' ? '<span class="sk-cover-tag">' + escHTML(d.venue) + '</span>' : '') + '</div>';
+  } else if (dt) {
+    right = '<div class="sk-datetile" aria-hidden="true">' +
+      '<div class="sk-datetile-month">' + escHTML(fmt(dt, { month: 'long' })) + '</div>' +
+      '<div class="sk-datetile-day">' + (d.multiDay ? escHTML(d.multiDay.dayRange) : dt.getDate()) + '</div>' +
+      '<div class="sk-datetile-dow">' + escHTML(fmt(dt, { weekday: 'long' })) + (timeLine(d) ? ' · ' + escHTML(timeLine(d)) : '') + '</div></div>';
+  }
+
+  document.getElementById('lpHero').innerHTML =
+    '<div class="sk-wrap sk-hero-grid"><div class="sk-hero-left">' + left + '</div><div>' + right + '</div></div>';
+  startCoverSlides();
+
+  var hc = document.getElementById('skHeaderCta');
+  if (hc) {
+    if (!acceptingRequests(d)) hc.style.display = 'none';
+    else hc.textContent = ctaLabel(d);
+  }
+}
+
+// Brand names as pills (wrap cleanly at any width; no dangling separators).
+function renderGoing(d) {
+  var b = d.rsvpBrands || {};
+  var names = Array.isArray(b.names) ? b.names : [];
+  if (names.length < 3) return '';
+  var isPhone = window.matchMedia && window.matchMedia('(max-width: 860px)').matches;
+  var shown = names.slice(0, isPhone ? 6 : 8);
+  var total = Math.max(b.total || 0, names.length);
+  var more = total - shown.length;
+  // CV74: "leaders at", so it reads as people from these brands, not logos.
+  var html = '<div class="sk-going"><p class="sk-going-label">' + (isPastEvent(d) ? 'In the room: leaders at' : 'Confirmed so far: leaders at') + '</p><ul class="sk-going-list">';
+  for (var i = 0; i < shown.length; i++) html += '<li>' + escHTML(shown[i]) + '</li>';
+  if (more > 0) html += '<li class="is-more">+ ' + more + ' more</li>';
+  html += '</ul></div>';
+  return html;
+}
+
+// ──────── About the event ────────
+function renderAboutEvent() {
+  var about = LP_DATA.aboutEvent || '';
+  var html = '<p class="sk-eyebrow">About the event</p><h2 class="sk-section-title" id="skAboutTitle">What we\'ll get into</h2>';
+  if (about) {
+    // Split on any blank line (LF / CR mix — Docs sometimes returns \r).
+    var paras = about.split(/(?:\r|\n)\s*(?:\r|\n)/);
+    html += '<div class="sk-prose">';
+    for (var i = 0; i < paras.length; i++) {
+      var p = paras[i].replace(/[\r\n]/g, ' ').trim();
+      if (p) html += '<p>' + escHTML(p) + '</p>';
+    }
+    html += '</div>';
+  } else {
+    html += '<div class="sk-prose is-empty">Event details coming soon.</div>';
+  }
+  document.getElementById('lpAboutEvent').innerHTML = html;
+}
+
+// ──────── Sponsors ────────
+function renderSponsor() {
+  var d = LP_DATA;
+  var wrap = document.getElementById('skSponsors');
+  var names = sponsorNames(d);
+  if (!names.length) { wrap.style.display = 'none'; return; }
+
+  var logos = d.sponsorLogoUrls || [];
+  var sites = d.sponsorWebsiteUrls || [];
+  var map = (d.sponsorDescriptions && typeof d.sponsorDescriptions === 'object') ? d.sponsorDescriptions : {};
+  var legacy = d.sponsorDescription || d.aboutSponsor || '';
+  var hasMap = Object.keys(map).length > 0;
+  function resolve(name) {
+    if (map[name]) return map[name];
+    var keys = Object.keys(map);
+    for (var k = 0; k < keys.length; k++) if (keys[k].trim().toLowerCase() === name.trim().toLowerCase()) return map[keys[k]];
+    return '';
+  }
+
+  var html = '<p class="sk-eyebrow">' + (names.length > 1 ? 'Sponsors' : 'Sponsor') + '</p>';
+  html += '<div class="sk-sponsor-grid' + (names.length > 1 ? ' multi' : '') + '">';
+  for (var i = 0; i < names.length; i++) {
+    var name = names[i], logo = logos[i] || '', site = sites[i] || '';
+    var desc = (names.length > 1 && hasMap) ? resolve(name) : (i === 0 ? legacy : '');
+    html += '<article class="sk-card sk-sponsor">';
+    if (logo) {
+      html += '<div class="sk-sponsor-logo">' +
+        (site ? '<a href="' + escHTML(site) + '" target="_blank" rel="noopener">' : '') +
+        '<img src="' + escHTML(logo) + '" alt="' + escHTML(name) + '" loading="lazy" decoding="async">' +
+        (site ? '</a>' : '') + '</div>';
+    }
+    html += '<h3 class="sk-sponsor-name">' + (site ? '<a href="' + escHTML(site) + '" target="_blank" rel="noopener">' + escHTML(name) + '</a>' : escHTML(name)) + '</h3>';
+    if (desc) html += '<p class="sk-sponsor-desc">' + escHTML(desc) + '</p>';
+    if (site) html += '<a class="sk-sponsor-link" href="' + escHTML(site) + '" target="_blank" rel="noopener">Visit ' + escHTML(name) + ' →</a>';
+    html += '</article>';
+  }
+  html += '</div>';
+  document.getElementById('lpSponsorSection').innerHTML = html;
+  wrap.style.display = '';
+}
+
+// CV32: CTA band removed; kept as a no-op guard.
+function renderCtaBand() {
+  var section = document.getElementById('lpCtaBand');
+  if (section) section.style.display = 'none';
+}
+
+// ──────── Host / Moderator ────────
+// Same visibility rule as before: needs a name plus a headshot or a bio.
+function renderPersonCard(role, payload) {
+  var name = (payload.name || '').trim();
+  var photoUrl = (payload.photoUrl || '').trim();
+  var bio = (payload.bio || '').trim();
+  var linkedinUrl = (payload.linkedinUrl || '').trim();
+  if (!name || (!photoUrl && !bio)) return '';
+
+  var roleLabel = role === 'moderator' ? 'Moderator' : (payload.hasSponsor ? 'Co-host' : 'Host');
+  var html = '<article class="sk-card sk-person"><div class="sk-person-photo">' +
+    (photoUrl ? '<img src="' + escHTML(photoUrl) + '"' + lhSrcset(photoUrl).replace('(max-width: 860px) 100vw, 560px', '160px') + ' alt="' + escHTML(name) + '" loading="lazy" decoding="async">' : escHTML(name.charAt(0).toUpperCase())) +
+    '</div><div style="min-width:0">';
+  html += '<div class="sk-person-role">' + roleLabel + '</div>';
+  html += '<h3 class="sk-person-name">' + escHTML(name) + '</h3>';
+  if (bio) {
+    var paras = bio.split(/\n\s*\n|\n/);
+    html += '<div class="sk-person-bio">';
+    for (var i = 0; i < paras.length; i++) {
+      var p = paras[i].trim();
+      if (p) html += '<p>' + escHTML(p) + '</p>';
+    }
+    html += '</div>';
+  }
+  if (linkedinUrl) html += '<a class="sk-person-li" href="' + escHTML(linkedinUrl) + '" target="_blank" rel="noopener">' + LI_SVG + 'LinkedIn</a>';
+  html += '</div></article>';
+  return html;
+}
+
+function showPeopleSection() {
+  var host = document.getElementById('lpHostSection');
+  var mod = document.getElementById('lpModeratorSection');
+  var count = (host.style.display !== 'none' ? 1 : 0) + (mod.style.display !== 'none' ? 1 : 0);
+  document.getElementById('skPeople').style.display = count ? '' : 'none';
+  document.getElementById('skPeopleLabel').textContent = count > 1 ? 'Your hosts' : (mod.style.display !== 'none' ? 'Your moderator' : 'Your host');
+}
+
+function renderHostCard() {
+  var d = LP_DATA;
+  var section = document.getElementById('lpHostSection');
+  var html = renderPersonCard('host', {
+    name: d.host || '', photoUrl: d.hostHeadshotUrl || '', bio: d.aboutHost || '',
+    linkedinUrl: d.hostLinkedinUrl || '', hasSponsor: sponsorNames(d).length > 0
+  });
+  section.innerHTML = html;
+  section.style.display = html ? '' : 'none';
+  showPeopleSection();
+}
+
+function renderModeratorCard() {
+  var d = LP_DATA;
+  var section = document.getElementById('lpModeratorSection');
+  var html = renderPersonCard('moderator', {
+    name: d.moderator || '', photoUrl: d.moderatorHeadshotUrl || '', bio: d.aboutModerator || '',
+    linkedinUrl: d.moderatorLinkedinUrl || ''
+  });
+  section.innerHTML = html;
+  section.style.display = html ? '' : 'none';
+  showPeopleSection();
+}
+
+// ──────── Venue ────────
+// CV51 rule kept: hide for Virtual, or when name/image/description/website are
+// all empty. The photo already leads the hero, so it isn't repeated here
+// unless the hero had no room for it (phones show it in the hero too).
+function renderVenue() {
+  var d = LP_DATA;
+  var wrap = document.getElementById('skVenue');
+  var name = d.venue || '', desc = d.venueDescription || '', site = d.venueWebsiteUrl || '';
+  if (name === 'Virtual' || (!name && !d.venueImageUrl && !desc && !site)) { wrap.style.display = 'none'; return; }
+  if (!desc && !site) { wrap.style.display = 'none'; return; } // name + photo are already in the hero
+
+  var html = '<p class="sk-eyebrow">The venue</p><div class="sk-card sk-venue"><div class="sk-venue-body">';
+  if (name) html += '<h3 class="sk-venue-name">' + escHTML(name) + '</h3>';
+  if (d.city) html += '<p class="sk-venue-meta">' + escHTML(d.city) + '</p>';
+  if (desc) {
+    html += '<div class="sk-venue-desc">';
+    var paras = desc.split(/\n\s*\n|\n/);
+    for (var i = 0; i < paras.length; i++) { var p = paras[i].trim(); if (p) html += '<p>' + escHTML(p) + '</p>'; }
+    html += '</div>';
+  }
+  html += '<div class="sk-venue-links">';
+  if (site) html += '<a href="' + escHTML(site) + '" target="_blank" rel="noopener">Visit ' + escHTML(name || 'website') + ' →</a>';
+  var dir = directionsUrl(d);
+  if (dir) html += '<a href="' + escHTML(dir) + '" target="_blank" rel="noopener">Get directions →</a>';
+  html += '</div></div></div>';
+  document.getElementById('lpVenueSection').innerHTML = html;
+  wrap.style.display = '';
+}
+
+// ──────── Request form ────────
+// Rendering is new; field ids, data-* attributes and the submit path are the
+// same as CV71 so handleLpSubmit / submitRSVP behave identically.
+function autocompleteFor(label, type) {
+  var l = String(label || '').toLowerCase();
+  if (type === 'email' || /e-?mail/.test(l)) return 'email';
+  if (/first\s*name/.test(l)) return 'given-name';
+  if (/last\s*name|surname/.test(l)) return 'family-name';
+  if (/^(full\s*)?name$/.test(l.trim())) return 'name';
+  if (/company|organi[sz]ation|brand|employer/.test(l)) return 'organization';
+  if (/title|role|position/.test(l)) return 'organization-title';
+  if (/phone|mobile|cell/.test(l)) return 'tel';
+  if (/linkedin|website|url/.test(l)) return 'url';
+  return 'off';
+}
+
+function renderFormField(q, i) {
+  var fieldId = 'lp-field-' + i;
+  var reqSpan = q.required ? '<span class="req" aria-hidden="true">*</span>' : '';
+  var labelAttr = escHTML(q.label).replace(/"/g, '&quot;');
+  var requiredAttr = q.required ? '1' : '0';
+  var ariaReq = q.required ? ' aria-required="true"' : '';
+  var ac = autocompleteFor(q.label, q.type);
+  var html = '<div class="form-group">';
+  html += '<label class="form-label" for="' + fieldId + '">' + escHTML(q.label) + reqSpan + '</label>';
+
+  switch (q.type) {
+    case 'email':
+      html += '<input class="form-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" id="' + fieldId +
+        '" data-label="' + labelAttr + '" data-required="' + requiredAttr +
+        '" data-email="' + (q.isCalendarEmail ? '1' : '0') + '" placeholder="you@company.com"' + ariaReq + '>';
+      break;
+    case 'textarea':
+    case 'paragraph':
+      html += '<textarea class="form-textarea" id="' + fieldId + '" data-label="' + labelAttr +
+        '" data-required="' + requiredAttr + '" rows="3"' + ariaReq + '></textarea>';
+      break;
+    case 'select':
+      html += '<select class="form-select" id="' + fieldId + '" data-label="' + labelAttr + '" data-required="' + requiredAttr + '"' + ariaReq + '>';
+      html += '<option value="">Select…</option>';
+      (q.options || []).forEach(function(o) { html += '<option value="' + escHTML(o) + '">' + escHTML(o) + '</option>'; });
+      html += '</select>';
+      break;
+    case 'days':  // CV94: multi-day events (MultiDay.gs)
+      var mdInfo = (LP_DATA.multiDay && LP_DATA.multiDay.days) || [];
+      html += '<div id="' + fieldId + '" role="group" aria-label="' + labelAttr + '" data-label="' + labelAttr + '" data-required="' + requiredAttr + '">';
+      (q.options || []).forEach(function(o, k) {
+        var inf = mdInfo.filter(function(x) { return x.label === o; })[0] || {};
+        html += '<label style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid #d6e2dc;border-radius:10px;margin-bottom:8px;cursor:pointer">' +
+          '<input type="checkbox" value="' + escHTML(o) + '" checked style="width:18px;height:18px;margin-top:2px;accent-color:#225C53">' +
+          '<span><strong>' + escHTML(inf.long || o) + '</strong>' + (inf.time ? '<br><span style="font-size:13px;opacity:.8">' + escHTML(inf.time) + '</span>' : '') +
+          (inf.full ? '<br><span style="font-size:13px;opacity:.8">Full, you\'ll join the waitlist for this day</span>' : '') + '</span></label>';
+      });
+      html += '</div>';
+      break;
+    case 'scale':
+      var low = (q.scaleLabels && (q.scaleLabels.low || q.scaleLabels[0])) || 'Not at all';
+      var high = (q.scaleLabels && (q.scaleLabels.high || q.scaleLabels[1])) || 'Very';
+      html += '<div class="scale-labels"><span>1 · ' + escHTML(low) + '</span><span>5 · ' + escHTML(high) + '</span></div>';
+      html += '<div class="scale-options" id="' + fieldId + '" role="radiogroup" aria-label="' + labelAttr +
+        '" data-label="' + labelAttr + '" data-required="' + requiredAttr + '">';
+      for (var s = 1; s <= 5; s++) {
+        html += '<div class="scale-option"><input type="radio" name="lp-scale-' + i + '" id="lp-scale-' + i + '-' + s + '" value="' + s + '">' +
+          '<label for="lp-scale-' + i + '-' + s + '">' + s + '</label></div>';
+      }
+      html += '</div>';
+      break;
+    default:
+      html += '<input class="form-input" type="text" autocomplete="' + ac + '" id="' + fieldId +
+        '" data-label="' + labelAttr + '" data-required="' + requiredAttr + '"' +
+        (ac === 'given-name' || ac === 'family-name' || ac === 'name' ? ' autocapitalize="words"' : '') + ariaReq + '>';
+  }
+  html += '<div class="form-error" id="lp-error-' + i + '" role="alert"></div></div>';
+  return html;
+}
+
+function renderRequestHead(d) {
+  var dt = eventDateObj(d);
+  var html = '';
+  if (regState(d) === 'waitlist') html += '<span class="sk-badge sk-badge-wait">' + icon('hourglass') + 'Waitlist open</span>';
+  else if (d.requiresApproval) html += '<span class="sk-badge">' + icon('lock') + 'Approval required</span>';
+  html += '<h2 class="sk-request-title" id="lpRsvpHeading">' + escHTML(ctaLabel(d)) + '</h2>';
+  var bits = [];
+  if (d.multiDay) bits.push(d.multiDay.short);  // CV94
+  else {
+    if (dt) bits.push(fmt(dt, { weekday: 'short', month: 'short', day: 'numeric' }));
+    if (timeLine(d)) bits.push(timeLine(d));
+  }
+  if (!isVirtual(d) && d.city) bits.push(d.city);
+  if (bits.length) html += '<p class="sk-request-when">' + escHTML(bits.join(' · ')) + '</p>';
+  if (d.audience) html += '<p class="sk-request-for"><strong>For:</strong> ' + escHTML(d.audience) + '</p>';
+  document.getElementById('skRequestHead').innerHTML = html;
+}
+
+function renderRsvpForm() {
+  var d = LP_DATA;
+  var questions = d.questions || [];
+  var card = document.getElementById('lpRsvpCard');
+  renderRequestHead(d);
+
+  if (isPastEvent(d)) {
+    document.getElementById('skRequestHead').innerHTML = '';
+    card.innerHTML = '<div class="sk-past"><h3>This event has passed</h3>' +
+      '<p class="sk-form-desc">Thanks for your interest. Members hear about new dinners and roundtables first.</p>' +
+      '<a class="sk-btn" href="' + escHTML(SK_JOIN_URL) + '" target="_blank" rel="noopener">Join the network</a></div>';
+    return;
+  }
+
+  if (regState(d) === 'closed') {
+    document.getElementById('skRequestHead').innerHTML = '';
+    card.innerHTML = '<div class="sk-past"><span class="sk-badge">' + icon('lock') + 'Requests closed</span>' +
+      '<h3>This one is full</h3>' +
+      '<p class="sk-form-desc">Thanks for your interest. Members hear about new dinners and roundtables first.</p>' +
+      '<a class="sk-btn" href="' + escHTML(SK_JOIN_URL) + '" target="_blank" rel="noopener">Join the network</a></div>';
+    return;
+  }
+
+  // CV84: no response sheet yet, so a submit would only return an error.
+  if (!questions.length || rsvpsOpeningSoon(d)) {
+    card.innerHTML = '<div class="sk-past"><span class="sk-badge">' + icon('hourglass') + 'Requests open soon</span>' +
+      '<p class="sk-form-desc">The request form is being set up. Please check back shortly.</p></div>';
+    return;
+  }
+
+  var html = '';
+  if (d.formDescription) html += '<p class="sk-form-desc">' + escHTML(d.formDescription) + '</p>';
+  if (regState(d) === 'waitlist') {
+    html += '<p class="sk-note">This one is full right now. Add your name and we\'ll reach out personally if a seat opens. ' +
+      'Seats do move around in the last couple of weeks.</p>';
+  } else if (d.requiresApproval) {
+    html += '<p class="sk-note">We keep these rooms small and balanced, so one of us reviews every request ' +
+      'personally. You\'ll hear back within a couple of business days, and the calendar invite follows once you\'re confirmed.</p>';
+  }
+  html += '<input type="hidden" id="lpVariantField" name="lp_variant" value="' + escHTML(VARIANT || '') + '">';
+
+  for (var i = 0; i < questions.length; i++) {
+    var q = questions[i], next = questions[i + 1];
+    var isFirst = /first\s*name/i.test(q.label || '') && (!q.type || q.type === 'text');
+    var nextIsLast = next && /last\s*name/i.test(next.label || '') && (!next.type || next.type === 'text');
+    if (isFirst && nextIsLast) {
+      html += '<div class="form-row">' + renderFormField(q, i) + renderFormField(next, i + 1) + '</div>';
+      i++;
+    } else {
+      html += renderFormField(q, i);
+    }
+  }
+
+  html += '<button class="sk-btn submit-btn" id="lpSubmitBtn" type="button" onclick="handleLpSubmit()">' + escHTML(submitLabel(d)) + '</button>';
+  html += '<div class="submit-error" id="lpSubmitError" role="alert"></div>';
+  html += '<p class="sk-fineprint">' + (regState(d) === 'waitlist' ? 'Joining the waitlist isn\'t a guaranteed spot. ' : (d.requiresApproval ? 'Requesting a seat isn\'t a guaranteed spot. ' : '')) + 'We only use your details for this event.</p>';
+  card.innerHTML = html;
+}
+
+function handleLpSubmit() {
+  var d = LP_DATA;
+  var questions = d.questions || [];
+  var answers = [];
+  var emailValue = '';
+  var hasError = false;
+  var firstBad = null;
+
+  for (var i = 0; i < questions.length; i++) {
+    var el0 = document.getElementById('lp-field-' + i);
+    if (el0) el0.classList.remove('error');
+    var e0 = document.getElementById('lp-error-' + i);
+    if (e0) e0.style.display = 'none';
+  }
+  document.getElementById('lpSubmitError').style.display = 'none';
+
+  for (var j = 0; j < questions.length; j++) {
+    var q = questions[j];
+    var el = document.getElementById('lp-field-' + j);
+    var value = '';
+    if (q.type === 'scale') {
+      var checked = el ? el.querySelector('input:checked') : null;
+      value = checked ? checked.value : '';
+    } else if (q.type === 'days') {  // CV94
+      value = el ? Array.prototype.map.call(el.querySelectorAll('input:checked'), function(x) { return x.value; }).join(', ') : '';
+    } else {
+      value = el ? el.value.trim() : '';
+    }
+    var msg = '';
+    if (q.required && !value) msg = 'This field is required';
+    else if (q.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) msg = 'Please enter a valid email address';
+    if (msg) {
+      hasError = true;
+      if (el) el.classList.add('error');
+      var errEl = document.getElementById('lp-error-' + j);
+      if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+      if (!firstBad) firstBad = el;
+    }
+    if (q.isCalendarEmail && value) emailValue = value;
+    answers.push({ label: q.label, value: value });
+  }
+
+  if (hasError) {
+    // Phones: jump to the first problem instead of leaving the guest guessing.
+    if (firstBad && firstBad.scrollIntoView) firstBad.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (firstBad && firstBad.focus && firstBad.tagName !== 'DIV') firstBad.focus({ preventScroll: true });
+    return;
+  }
+
+  var btn = document.getElementById('lpSubmitBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Submitting…';
+
+  var lpVariantField = document.getElementById('lpVariantField');
+  var lpVariant = lpVariantField && lpVariantField.value ? String(lpVariantField.value).trim().toLowerCase() : '';
+  if (lpVariant !== 'a' && lpVariant !== 'b') lpVariant = '';
+
+  var formData = { answers: answers, emailValue: emailValue, lpVariant: lpVariant, ref: REF };
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (result && result.success) {
+        showLpConfirmation(result.waitlisted ? 'waitlisted' : (result.status === 'pending' ? 'pending' : 'confirmed'));
+      } else {
+        btn.disabled = false;
+        btn.textContent = submitLabel(d);
+        var errDiv = document.getElementById('lpSubmitError');
+        errDiv.textContent = (result && result.error) || 'An error occurred. Please try again.';
+        errDiv.style.display = 'block';
+        // Registration was switched to Closed while the page was open.
+        if (result && result.closed) { LP_DATA.registrationStatus = 'closed'; renderRsvpForm(); renderHero(); }
+      }
+    })
+    .withFailureHandler(function() {
+      btn.disabled = false;
+      btn.textContent = submitLabel(d);
+      var errDiv = document.getElementById('lpSubmitError');
+      errDiv.textContent = 'An error occurred. Please try again.';
+      errDiv.style.display = 'block';
+    })
+    .submitRSVP(EVENT_ID, LP_DATA.rsvpToken || '', formData);
+}
+
+/**
+ * CV59 two-state confirmation, restyled. Pending gets "what happens next" and
+ * hold-the-date links; confirmed doesn't (the real invite is already sent).
+ */
+// CV78 speed: the footer logo reuses the header logo's image instead of
+// carrying a second 10 KB copy in the page.
+(function() {
+  var head = document.querySelector('img[src^="data:image/png;base64"]');
+  var foot = document.querySelector('img[data-same-logo]');
+  if (head && foot) foot.src = head.src;
+})();
+
+// CV78 speed: Drive photos (lh3 links) are offered at several widths so a
+// phone downloads a phone-sized image and a retina laptop a sharp one.
+function lhSrcset(u) {
+  var m = /^(https:\/\/lh3\.googleusercontent\.com\/d\/[^=\s]+)=w\d+$/.exec(String(u || ''));
+  if (!m) return '';
+  return ' srcset="' + [480, 800, 1200, 1600].map(function(w) { return escHTML(m[1] + '=w' + w) + ' ' + w + 'w'; }).join(', ') + '" sizes="(max-width: 860px) 100vw, 560px"';
+}
+
+/** CV78: crossfade the venue photos every 5s; dots and swipe move by hand. */
+var _coverTimer = null;
+function startCoverSlides() {
+  var box = document.getElementById('skCoverSlides');
+  if (!box) return;
+  var imgs = box.querySelectorAll('img'), dots = box.querySelectorAll('.sk-cover-dots button');
+  var cur = 0, n = imgs.length;
+  var show = function(i) {
+    cur = (i + n) % n;
+    for (var k = 0; k < n; k++) {
+      imgs[k].classList.toggle('is-on', k === cur);
+      if (k === cur) imgs[k].removeAttribute('aria-hidden'); else imgs[k].setAttribute('aria-hidden', 'true');
+      if (dots[k]) dots[k].setAttribute('aria-current', k === cur ? 'true' : 'false');
+    }
+  };
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var play = function() { stop(); if (!reduce) _coverTimer = setInterval(function() { show(cur + 1); }, 5000); };
+  var stop = function() { if (_coverTimer) { clearInterval(_coverTimer); _coverTimer = null; } };
+  for (var k = 0; k < dots.length; k++) dots[k].addEventListener('click', function(e) { show(+e.currentTarget.getAttribute('data-i')); play(); });
+  box.addEventListener('mouseenter', stop);
+  box.addEventListener('mouseleave', play);
+  var x0 = null;
+  box.addEventListener('touchstart', function(e) { x0 = e.touches[0].clientX; }, { passive: true });
+  box.addEventListener('touchend', function(e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) { show(cur + (dx < 0 ? 1 : -1)); play(); }
+  });
+  play();
+}
+
+function showLpConfirmation(status) {
+  var d = LP_DATA;
+  var questions = d.questions || [];
+  var firstName = '', email = '';
+  for (var i = 0; i < questions.length; i++) {
+    var el = document.getElementById('lp-field-' + i);
+    if (!el) continue;
+    // CV78: one-box name ("First and Last Name as you would like it...") gives its first word.
+    var lbl = questions[i].label || '';
+    if (/first\s*(and|&)\s*last|name tag|^full name$/i.test(lbl)) { if (!firstName) firstName = el.value.trim().split(/\s+/)[0] || ''; }
+    else if (/first\s*name/i.test(lbl)) firstName = el.value.trim();
+    if (questions[i].isCalendarEmail) email = el.value.trim();
+  }
+  var isWaitlisted = status === 'waitlisted';
+  var isPending = status === 'pending' || isWaitlisted;
+  var ico = isPending
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+  var heading = (isWaitlisted ? 'You\'re on the waitlist' : (isPending ? 'Request received' : 'You\'re confirmed')) + (firstName ? ', ' + escHTML(firstName) : '');
+
+  var html = '<div class="confirmation"><div class="checkmark">' + ico + '</div><h3>' + heading + '</h3>';
+  if (isWaitlisted) {
+    html += '<p>Thanks for your interest. The table is full right now, but you\'re on the list.</p>';
+    html += '<ol class="sk-steps">' +
+      '<li><span>We reach out personally if a seat opens. These do move around in the last couple of weeks.</span></li>' +
+      '<li><span>Watch for an email' + (email ? ' at <strong>' + escHTML(email) + '</strong>' : '') + '.</span></li>' +
+      '<li><span>If you get a seat, the calendar invite follows.</span></li></ol>';
+    var calW = calendarLinks(d);
+    if (calW) {
+      html += '<div class="sk-cal"><p class="sk-cal-title">Keep the date loosely held</p><div class="sk-cal-links">' +
+        '<a class="sk-btn sk-btn-outline" href="' + escHTML(calW.google) + '" target="_blank" rel="noopener">Google Calendar</a>' +
+        '<a class="sk-btn sk-btn-outline" href="' + escHTML(calW.outlook) + '" target="_blank" rel="noopener">Outlook</a>' +
+        '</div></div>';
+    }
+  } else if (isPending) {
+    html += '<p>Thanks for asking for a seat. We keep these rooms small and balanced, so one of us reviews every request personally.</p>';
+    html += '<ol class="sk-steps">' +
+      '<li><span>We review the guest list over the next couple of business days.</span></li>' +
+      '<li><span>You hear back by email' + (email ? ' at <strong>' + escHTML(email) + '</strong>' : '') + '.</span></li>' +
+      '<li><span>Once you\'re confirmed, the calendar invite' + (isVirtual(d) ? ' with the Meet link' : '') + ' follows.</span></li></ol>';
+    var cal = calendarLinks(d);
+    if (cal) {
+      html += '<div class="sk-cal"><p class="sk-cal-title">Hold the date</p><div class="sk-cal-links">' +
+        '<a class="sk-btn sk-btn-outline" href="' + escHTML(cal.google) + '" target="_blank" rel="noopener">Google Calendar</a>' +
+        '<a class="sk-btn sk-btn-outline" href="' + escHTML(cal.outlook) + '" target="_blank" rel="noopener">Outlook</a>' +
+        '</div></div>';
+    }
+  } else {
+    html += '<p>Thanks for your RSVP.' + (email ? ' A calendar invitation is on its way to <strong>' + escHTML(email) + '</strong>.' : '') + '</p>';
+  }
+  var parts = [];
+  if (d.multiDay) parts.push(d.multiDay.short);  // CV94
+  else {
+    if (d.eventDate) parts.push(formatDateLong(d.eventDate));
+    if (timeLine(d)) parts.push(timeLine(d));
+  }
+  if (d.venue) parts.push(d.venue === 'Virtual' ? 'Virtual (Google Meet)' : d.venue);
+  html += '<div class="event-summary"><strong>' + escHTML(pickHeroTitle(d)) + '</strong><br>' + escHTML(parts.join(' · ')) + '</div></div>';
+
+  document.getElementById('skRequestHead').innerHTML = '';
+  document.getElementById('lpRsvpCard').innerHTML = html;
+  var bar = document.getElementById('lpStickyCta');
+  if (bar) { bar.classList.add('is-hidden'); bar.setAttribute('data-done', '1'); }
+  var hc = document.getElementById('skHeaderCta');
+  if (hc) hc.style.display = 'none';
+  var wrap = document.getElementById('lpRsvpCardWrap');
+  if (wrap && wrap.scrollIntoView) wrap.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+// ──────── Share (Partiful-style "bring the right people") ────────
+function renderShare() {
+  var d = LP_DATA;
+  var box = document.getElementById('skShare');
+  var url = d.landingUrl || '';
+  if (!box || !url || !acceptingRequests(d)) return;
+  var title = pickHeroTitle(d);
+  var mail = 'mailto:?subject=' + encodeURIComponent(title) +
+    '&body=' + encodeURIComponent('Thought you\'d be a fit for this Storm King event:\n\n' + title + '\n' + url);
+  box.innerHTML =
+    '<p class="sk-share-title">Know someone who should be in the room?</p>' +
+    '<p class="sk-share-sub">Send them the page. Every request is still reviewed.</p>' +
+    '<div class="sk-share-links">' +
+      '<button type="button" class="sk-btn sk-btn-outline" id="skCopyBtn">' + icon('link') + 'Copy link</button>' +
+      '<a class="sk-btn sk-btn-outline" href="' + escHTML(mail) + '" target="_top">' + icon('mail') + 'Email</a>' +
+      '<a class="sk-btn sk-btn-outline" href="https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(url) + '" target="_blank" rel="noopener">LinkedIn</a>' +
+    '</div>';
+  box.style.display = '';
+  document.getElementById('skCopyBtn').onclick = function() {
+    var b = this;
+    var done = function() { b.innerHTML = icon('check') + 'Copied'; setTimeout(function() { b.innerHTML = icon('link') + 'Copy link'; }, 2000); };
+    var fallback = function() {
+      var t = document.createElement('textarea'); t.value = url; t.setAttribute('readonly', '');
+      t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select();
+      try { document.execCommand('copy'); done(); } catch (e) { window.prompt('Copy this link', url); }
+      document.body.removeChild(t);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, fallback);
+    else fallback();
+  };
+}
+
+// ──────── About Storm King (website referral block) ────────
+function renderAboutSken() {
+  var aboutSken = LP_DATA.aboutSken || '';
+  var html = '<div class="sk-about-text"><p class="sk-eyebrow">About Storm King Exec Network</p>' +
+    '<h2 id="skAboutSkTitle">Closing the degrees of separation</h2>';
+  if (aboutSken) {
+    html += '<div class="sk-prose">';
+    var paras = aboutSken.split(/\n\s*\n/);
+    for (var i = 0; i < paras.length; i++) { var p = paras[i].replace(/\n/g, ' ').trim(); if (p) html += '<p>' + escHTML(p) + '</p>'; }
+    html += '</div>';
+  }
+  html += '</div><div class="sk-about-ctas">' +
+    '<a class="sk-btn" href="' + escHTML(SK_JOIN_URL) + '" target="_blank" rel="noopener">Join the network →</a>' +
+    '<a class="sk-btn sk-btn-outline" href="' + escHTML(SK_REFER_URL) + '" target="_blank" rel="noopener">Refer someone</a></div>';
+  document.getElementById('lpAboutSken').innerHTML = html;
+}
+
+// ──────── Sticky CTA ────────
+// Hidden while the hero or the request card is on screen, and for good once
+// the request is submitted or the event has passed.
+function initStickyCta() {
+  var bar = document.getElementById('lpStickyCta');
+  var d = LP_DATA;
+  if (!bar || !acceptingRequests(d) || !(d.questions || []).length) return;
+  var barBtn = document.getElementById('skBarBtn');
+  if (barBtn) barBtn.textContent = ctaLabel(d);
+  var dt = eventDateObj(d);
+  var text = '';
+  if (dt) text += '<strong>' + escHTML(fmt(dt, { weekday: 'short', month: 'short', day: 'numeric' })) + '</strong>';
+  // Start time only (the full range is in the hero) so the bar fits a phone.
+  var startT = String(d.timeDisplay || '').split(/\s*[\u2013\u2014-]\s*/)[0];
+  if (startT && d.timezone) startT += ' ' + d.timezone;
+  var sub = [startT, isVirtual(d) ? 'Virtual' : d.city].filter(Boolean).join(' · ');
+  if (sub) text += escHTML(sub);
+  document.getElementById('skBarText').innerHTML = text;
+
+  if (typeof IntersectionObserver === 'undefined') { bar.classList.remove('is-hidden'); return; }
+  var visible = {};
+  var observer = new IntersectionObserver(function(entries) {
+    entries.forEach(function(e) { visible[e.target.id] = e.isIntersecting; });
+    if (bar.getAttribute('data-done') || visible.lpHero || visible.lpRsvpSection) bar.classList.add('is-hidden');
+    else bar.classList.remove('is-hidden');
+  }, { threshold: 0, rootMargin: '0px 0px -8% 0px' });
+  observer.observe(document.getElementById('lpHero'));
+  observer.observe(document.getElementById('lpRsvpSection'));
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+// CV78 round 3: report how long this view took (Perf.gs logLpTiming → "LP Timing" tab).
+(function() {
+  try {
+    if (!LP_DATA || !EVENT_ID || /bot|crawl|spider|preview|slurp|facebookexternalhit/i.test(navigator.userAgent || '')) return;
+    var readyMs = Math.round(performance.now());
+    var send = function() {
+      try {
+        var p = LP_DATA._perf || {};
+        google.script.run.logLpTiming({ event: EVENT_ID, variant: VARIANT, hit: p.hit, buildMs: p.hit ? '' : p.buildMs,
+          readyMs: readyMs, loadMs: Math.round(performance.now()), mobile: /iPhone|Android|Mobile/i.test(navigator.userAgent || '') });
+      } catch (e) {}
+    };
+    if (document.readyState === 'complete') setTimeout(send, 0); else window.addEventListener('load', function() { setTimeout(send, 0); });
+  } catch (e) {}
+})();
+</script>
+
+</body>
+</html>
