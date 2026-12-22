@@ -5,8 +5,10 @@
  * GET  ?api=event&slug=<slug-or-key>   (also &event=, optional &preview=)
  * POST action=rsvp / api=rsvp / JSON { api: "rsvp", slug|event, ... }
  *
- * Event reads reuse landingDataCached_ / getLandingData_ and the same
- * Draft/Published + preview-token gate as doGetLanding_. RSVP writes
+ * The events directory is built from the cached Config list plus one
+ * Event Content sheet read. It never opens Drive or a Google Doc.
+ * Single-event reads reuse landingDataCached_ / getLandingData_ and the
+ * same Draft/Published + preview-token gate as doGetLanding_. RSVP writes
  * delegate to submitRSVP after the slug resolver finds the event.
  */
 
@@ -91,11 +93,143 @@ function publicEventListItem_(event, landing) {
 }
 
 function landingIsPublished_(landing) {
-  var status = landing && landing.lpStatus;
+  var status = landing && (landing.lpStatus || landing._lpStatus);
   if (typeof landingPublishStatus_ === 'function') {
     return landingPublishStatus_({ _lpStatus: status }) !== 'draft';
   }
   return String(status || '').toLowerCase() !== 'draft';
+}
+
+var PUBLIC_EVENTS_LIST_TTL_ = 1800;
+var PUBLIC_EVENTS_CACHE_CHUNK_ = 90000;
+var _publicEventsListMemo = null;
+
+function publicEventsListCacheKey_(gen) {
+  return 'pubEvents_' + String(gen || '');
+}
+
+function publicEventsCacheFits_(serialized) {
+  if (typeof perfValueFitsCache_ === 'function') return perfValueFitsCache_(serialized);
+  return typeof serialized === 'string' && serialized.length > 0 && serialized.length < 95000;
+}
+
+function publicEventsListCacheGet_(key) {
+  try {
+    if (typeof CacheService === 'undefined') return null;
+    var cache = CacheService.getScriptCache();
+    var whole = cache.get(key);
+    if (whole) return JSON.parse(whole);
+    var n = parseInt(cache.get(key + '_n') || '0', 10);
+    if (!n) return null;
+    var joined = '';
+    for (var i = 0; i < n; i++) {
+      var part = cache.get(key + '_' + i);
+      if (!part) return null;
+      joined += part;
+    }
+    return joined ? JSON.parse(joined) : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function publicEventsListCachePut_(key, payload, ttl) {
+  try {
+    if (typeof CacheService === 'undefined' || !payload) return false;
+    var cache = CacheService.getScriptCache();
+    var serialized = JSON.stringify(payload);
+    var life = ttl || PUBLIC_EVENTS_LIST_TTL_;
+    if (publicEventsCacheFits_(serialized)) {
+      cache.put(key, serialized, life);
+      try { cache.remove(key + '_n'); } catch (e0) {}
+      return true;
+    }
+    var n = Math.ceil(serialized.length / PUBLIC_EVENTS_CACHE_CHUNK_);
+    for (var i = 0; i < n; i++) {
+      cache.put(key + '_' + i, serialized.substring(i * PUBLIC_EVENTS_CACHE_CHUNK_, (i + 1) * PUBLIC_EVENTS_CACHE_CHUNK_), life);
+    }
+    cache.put(key + '_n', String(n), life);
+    try { cache.remove(key); } catch (e1) {}
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+/** Directory fields only. Preview tokens and private Event Content stay out. */
+function eventContentDirectoryFields_(content) {
+  var c = content || {};
+  return {
+    _lpStatus: c._lpStatus || c.lpStatus || '',
+    aboutEvent: c.aboutEvent || '',
+    venueAddress: c.venueAddress || '',
+    venueImageUrl: c.venueImageUrl || '',
+    eventTopic: c.eventTopic || ''
+  };
+}
+
+/**
+ * Build a name -> directory-fields map from Event Content sheet values.
+ * Pass rows that start at the first data row (no header).
+ */
+function eventContentDirectoryMapFromValues_(values) {
+  var map = {};
+  var rows = values || [];
+  for (var i = 0; i < rows.length; i++) {
+    var name = String((rows[i] && rows[i][0]) || '').trim();
+    if (!name) continue;
+    var parsed = null;
+    try { parsed = rows[i][1] ? JSON.parse(rows[i][1]) : null; } catch (e) { parsed = null; }
+    map[name] = eventContentDirectoryFields_(parsed);
+  }
+  return map;
+}
+
+function lookupEventContentDirectory_(contentMap, eventName) {
+  if (!contentMap || !eventName) return {};
+  var hit = contentMap[eventName];
+  if (!hit && contentMap[String(eventName).trim()]) hit = contentMap[String(eventName).trim()];
+  if (!hit) return {};
+  if (hit.content && typeof hit.content === 'object') return eventContentDirectoryFields_(hit.content);
+  return eventContentDirectoryFields_(hit);
+}
+
+/** One Event Content sheet read for the whole directory. Never opens Drive. */
+function loadEventContentDirectoryMap_() {
+  var map = {};
+  try {
+    if (typeof SpreadsheetApp === 'undefined' || typeof CONFIG === 'undefined' || !CONFIG.CONFIG_SHEET_ID) return map;
+    var ss = SpreadsheetApp.openById(CONFIG.CONFIG_SHEET_ID);
+    var sheet = ss.getSheetByName('Event Content');
+    if (!sheet || sheet.getLastRow() < 2) return map;
+    var data = sheet.getRange(2, 1, sheet.getLastRow() - 1, 2).getValues();
+    map = eventContentDirectoryMapFromValues_(data);
+  } catch (e) {
+    map = {};
+  }
+  return map;
+}
+
+function publicEventDirectoryData_(event, content) {
+  var ev = event || {};
+  var c = eventContentDirectoryFields_(content);
+  var lp = ev.lpConfig || {};
+  var status = 'published';
+  if (typeof landingPublishStatus_ === 'function') status = landingPublishStatus_(c);
+  else if (String(c._lpStatus || '').toLowerCase() === 'draft') status = 'draft';
+  return {
+    lpStatus: status,
+    venueImageUrl: lp.venueImageUrl || ev.venueImageUrl || c.venueImageUrl || '',
+    aboutEvent: c.aboutEvent || '',
+    venueAddress: c.venueAddress || ev.venueAddress || lp.venueAddress || '',
+    eventTopic: ev.eventTopic || c.eventTopic || '',
+    externalEventName: ev.externalEventName || '',
+    eventDate: ev.eventDate || '',
+    timeDisplay: ev.timeDisplay || '',
+    city: ev.city || '',
+    venue: ev.venue || '',
+    sponsors: ev.sponsors || ''
+  };
 }
 
 function publicLandingVisible_(landing, preview) {
@@ -125,34 +259,51 @@ function sanitizePublicLanding_(landing) {
   return out;
 }
 
-function buildPublicEventsList_(events, landingLoader) {
+function buildPublicEventsList_(events, contentMap) {
+  var production = !events && !contentMap;
+  var gen = '';
+  try { if (typeof perfGen_ === 'function') gen = perfGen_(); } catch (genErr) { gen = ''; }
+  var cacheKey = publicEventsListCacheKey_(gen);
+
+  if (production) {
+    if (_publicEventsListMemo && _publicEventsListMemo.key === cacheKey && _publicEventsListMemo.payload) {
+      return _publicEventsListMemo.payload;
+    }
+    var cached = publicEventsListCacheGet_(cacheKey);
+    if (cached && cached.ok && Array.isArray(cached.events)) {
+      _publicEventsListMemo = { key: cacheKey, payload: cached };
+      return cached;
+    }
+  }
+
   var list = events;
   if (!list) {
     list = (typeof eventsLiteCached_ === 'function') ? eventsLiteCached_() : [];
   }
-  var load = landingLoader || function (ev) {
-    try {
-      if (typeof landingDataCached_ === 'function') return landingDataCached_(ev, 'a');
-      if (typeof getLandingData_ === 'function') return getLandingData_(ev, 'a');
-    } catch (e) { return null; }
-    return null;
-  };
+  var map = contentMap;
+  if (!map) map = loadEventContentDirectoryMap_();
+
   var items = [];
   for (var i = 0; i < list.length; i++) {
     var ev = list[i];
     if (!ev || !ev.eventName) continue;
-    var landing = null;
-    try { landing = load(ev); } catch (e2) { landing = null; }
-    if (!landing) continue;
-    if (!landingIsPublished_(landing)) continue;
-    items.push(publicEventListItem_(ev, landing));
+    var content = lookupEventContentDirectory_(map, ev.eventName);
+    var directory = publicEventDirectoryData_(ev, content);
+    if (!landingIsPublished_(directory)) continue;
+    items.push(publicEventListItem_(ev, directory));
   }
   items.sort(function (a, b) { return String(a.date || '').localeCompare(String(b.date || '')); });
-  return {
+  var payload = {
     ok: true,
     generatedAt: new Date().toISOString(),
     events: items
   };
+
+  if (production) {
+    publicEventsListCachePut_(cacheKey, payload, PUBLIC_EVENTS_LIST_TTL_);
+    _publicEventsListMemo = { key: cacheKey, payload: payload };
+  }
+  return payload;
 }
 
 function publicApiEventKeyFromParams_(params) {
@@ -281,6 +432,15 @@ if (typeof module !== 'undefined' && module.exports) {
     publicApiSponsorFree_: publicApiSponsorFree_,
     publicEventListItem_: publicEventListItem_,
     landingIsPublished_: landingIsPublished_,
+    publicEventsListCacheKey_: publicEventsListCacheKey_,
+    publicEventsListCacheGet_: publicEventsListCacheGet_,
+    publicEventsListCachePut_: publicEventsListCachePut_,
+    eventContentDirectoryFields_: eventContentDirectoryFields_,
+    eventContentDirectoryMapFromValues_: eventContentDirectoryMapFromValues_,
+    lookupEventContentDirectory_: lookupEventContentDirectory_,
+    loadEventContentDirectoryMap_: loadEventContentDirectoryMap_,
+    publicEventDirectoryData_: publicEventDirectoryData_,
+    resetPublicEventsListMemo_: function () { _publicEventsListMemo = null; },
     publicLandingVisible_: publicLandingVisible_,
     sanitizePublicLanding_: sanitizePublicLanding_,
     buildPublicEventsList_: buildPublicEventsList_,

@@ -240,7 +240,7 @@ var draftLanding = Object.assign({}, publishedLanding, { lpStatus: 'draft', spon
 var sponsorFreeLanding = Object.assign({}, publishedLanding, { sponsors: 'None' });
 
 var events = [
-  { row: 2, eventName: 'Acme NYC Dinner', slug: 'acme-nyc-dinner', legacyAliases: '', externalEventName: 'Storm King Dinner', eventDate: '2026-06-01', city: 'NYC', venue: 'Benoit', sponsors: 'Acme', targetAttendees: 15, websiteBlurb: 'Dinner in NYC' },
+  { row: 2, eventName: 'Acme NYC Dinner', slug: 'acme-nyc-dinner', legacyAliases: '', externalEventName: 'Storm King Dinner', eventDate: '2026-06-01', city: 'NYC', venue: 'Benoit', sponsors: 'Acme', targetAttendees: 15, websiteBlurb: 'Dinner in NYC', lpConfig: { venueImageUrl: 'https://example.com/hero.jpg' } },
   { row: 3, eventName: 'Draft Party', slug: 'draft-party', legacyAliases: 'old-draft', eventDate: '2026-07-01', sponsors: '', targetAttendees: 20 },
   { row: 4, eventName: 'Member Roundtable', slug: 'member-roundtable', legacyAliases: '', eventDate: '2026-05-01', sponsors: 'None', targetAttendees: 12, city: 'Virtual', venue: 'Virtual' }
 ];
@@ -251,7 +251,25 @@ function loadLanding(ev) {
   return publishedLanding;
 }
 
-var list = api.buildPublicEventsList_(events, loadLanding);
+var contentMap = {
+  'Acme NYC Dinner': {
+    _lpStatus: 'published',
+    _lpPreviewToken: 'secret-preview',
+    aboutEvent: 'A private dinner for senior marketers.',
+    venueImageUrl: 'https://example.com/hero.jpg'
+  },
+  'Draft Party': {
+    _lpStatus: 'draft',
+    _lpPreviewToken: 'secret-preview',
+    aboutEvent: 'Hidden draft copy'
+  },
+  'Member Roundtable': {
+    _lpStatus: 'published',
+    aboutEvent: 'A sponsor-free roundtable.'
+  }
+};
+
+var list = api.buildPublicEventsList_(events, contentMap);
 assert.strictEqual(list.ok, true);
 assert.ok(list.generatedAt);
 assert.strictEqual(list.events.length, 2);
